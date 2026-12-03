@@ -8,7 +8,7 @@ from typing import Literal, Protocol
 
 import numpy as np
 
-from protforge.config import ESM2_MODELS, STANDARD_AAS
+from protforge.config import ESM2_MODELS, STANDARD_AAS, configure_local_hf_cache, default_cache_root
 from protforge.io.sequence import blosum62_delta
 
 AA_TO_IDX: dict[str, int] = {aa: i for i, aa in enumerate(STANDARD_AAS)}
@@ -65,20 +65,21 @@ class ESM2Scorer:
 
     def __init__(
         self,
-        model_name: str = "esm2_35m",
+        model_name: str = "esm2_150m",
         *,
         device: Literal["auto", "cuda", "cpu"] = "auto",
         use_fp16: bool = True,
         strategy: Literal["wt-marginal", "masked-marginal"] = "masked-marginal",
-        batch_size: int = 16,
+        batch_size: int | None = None,
         cache_dir: Path | None = None,
     ) -> None:
+        configure_local_hf_cache()
         self._model_id = ESM2_MODELS.get(model_name.lower(), model_name)
         self.device_pref = device
         self.use_fp16 = use_fp16
         self.strategy = strategy
-        self.batch_size = batch_size
-        self.cache_dir = (cache_dir or (Path.home() / ".cache" / "protforge")) / "plm"
+        self._batch_size_arg = batch_size
+        self.cache_dir = (cache_dir or default_cache_root()) / "plm"
         self.cache_dir.mkdir(parents=True, exist_ok=True)
 
         self._tokenizer = None
@@ -144,12 +145,14 @@ class ESM2Scorer:
         assert self._aa_token_ids is not None
 
         dev = self.resolved_device
+        bs_eff = self._batch_size_arg or (32 if dev == "cuda" else 16)
         encoded = self._tokenizer(seq, return_tensors="pt", add_special_tokens=True)
         input_ids = encoded["input_ids"].to(dev)  # (1, L + 2)
         seq_len = len(seq)
         aa_ids_t = torch.tensor(self._aa_token_ids, device=dev, dtype=torch.long)
 
-        with torch.no_grad():
+        use_amp = dev == "cuda" and self.use_fp16
+        with torch.no_grad(), torch.amp.autocast("cuda", dtype=torch.float16, enabled=use_amp):
             # Always run wild-type pass to get contextual embeddings (and WT-marginal logits)
             wt_out = self._model(input_ids=input_ids, output_hidden_states=True)
             # Last hidden state excluding <cls> and <eos>
@@ -165,8 +168,8 @@ class ESM2Scorer:
                 # Masked-marginal scoring: mask each residue position i in mini-batches
                 mask_id = int(self._tokenizer.mask_token_id)
                 llr = np.zeros((seq_len, len(STANDARD_AAS)), dtype=np.float32)
-                for start in range(0, seq_len, self.batch_size):
-                    end = min(start + self.batch_size, seq_len)
+                for start in range(0, seq_len, bs_eff):
+                    end = min(start + bs_eff, seq_len)
                     bs = end - start
                     batch_ids = input_ids.repeat(bs, 1)
                     positions = torch.arange(start, end, device=dev)

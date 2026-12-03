@@ -1,7 +1,8 @@
-"""Configuration and model registry for ProtForge."""
+"""Configuration, model registry, and D-drive isolated cache defaults for ProtForge."""
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Literal
 
@@ -18,16 +19,39 @@ STANDARD_AAS: str = "ACDEFGHIKLMNPQRSTVWY"
 AA_SET: frozenset[str] = frozenset(STANDARD_AAS)
 
 
+def default_cache_root() -> Path:
+    """Resolve cache root: PROTFORGE_CACHE_DIR > local repo .cache/protforge > ~/.cache/protforge."""
+    env_dir = os.environ.get("PROTFORGE_CACHE_DIR")
+    if env_dir:
+        return Path(env_dir)
+    repo_cache = Path.cwd() / ".cache"
+    if repo_cache.exists() or (Path.cwd() / "pyproject.toml").exists():
+        return repo_cache / "protforge"
+    return Path.home() / ".cache" / "protforge"
+
+
+def configure_local_hf_cache() -> Path:
+    """Ensure HuggingFace/Torch caches stay in local .cache when inside repo."""
+    repo_root = Path(__file__).resolve().parents[2]
+    local_cache = repo_root / ".cache"
+    if (repo_root / "pyproject.toml").exists():
+        os.environ.setdefault("HF_HOME", str(local_cache / "huggingface"))
+        os.environ.setdefault("TORCH_HOME", str(local_cache / "torch"))
+        os.environ.setdefault("PROTFORGE_CACHE_DIR", str(local_cache / "protforge"))
+    os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
+    return default_cache_root()
+
+
 class ProtForgeConfig(BaseModel):
     """Global runtime configuration for ProtForge pipelines."""
 
     model_name: str = Field(
-        default="esm2_35m",
+        default="esm2_150m",
         description="ESM-2 alias (esm2_8m, esm2_35m, esm2_150m, esm2_650m) or HuggingFace repo ID.",
     )
     device: Literal["auto", "cuda", "cpu"] = Field(
         default="auto",
-        description="Compute device for ESM-2 inference.",
+        description="Compute device for ESM-2 and GeoEpiNet inference.",
     )
     use_fp16: bool = Field(
         default=True,
@@ -38,25 +62,25 @@ class ProtForgeConfig(BaseModel):
         description="Zero-shot PLM log-likelihood scoring mode.",
     )
     cache_dir: Path = Field(
-        default_factory=lambda: Path.home() / ".cache" / "protforge",
+        default_factory=default_cache_root,
         description="Local cache directory for AlphaFold structures and PLM outputs.",
     )
     plm_weight: float = Field(
         default=0.72,
         ge=0.0,
         le=1.0,
-        description="Weight for rank-calibrated evolutionary PLM score in GeoPLM-Fusion.",
+        description="Weight for rank-calibrated evolutionary PLM score in baseline GeoPLM-Fusion.",
     )
     struct_weight: float = Field(
         default=0.28,
         ge=0.0,
         le=1.0,
-        description="Weight for 3D structure-aware biophysical stability score in GeoPLM-Fusion.",
+        description="Weight for 3D structure-aware biophysical stability score in baseline GeoPLM-Fusion.",
     )
     epistasis_weight: float = Field(
         default=0.35,
         ge=0.0,
-        description="Scaling factor for 3D spatial epistasis coupling term on multi-point mutations.",
+        description="Scaling factor for 3D spatial epistasis coupling term in baseline GeoPLM-Fusion.",
     )
     contact_cutoff: float = Field(
         default=8.0,

@@ -1,104 +1,59 @@
-# ProtForge Usage Guide
+# ProtForge v2.0 Usage Guide
 
-## 1. Installation
+## 1. Installation & D-Drive Cache Isolation
 
-### Standard Installation (Recommended: Python 3.10–3.12)
+Python **3.10–3.12** is recommended. End users do **not** need Node.js to run ProtForge Studio.
+
 ```bash
-git clone https://github.com/YOUR_USERNAME/ProtForge.git
+git clone https://github.com/qqp666/ProtForge.git
 cd ProtForge
 python -m venv .venv
-# Windows:
-.venv\Scripts\activate
-# Linux / macOS:
+# Windows: .venv\Scripts\activate
 source .venv/bin/activate
 
-# Install PyTorch (with CUDA if NVIDIA GPU is available, e.g., cu124)
+# Optional: Install CUDA PyTorch for RTX GPUs (FP16 acceleration)
 pip install torch --index-url https://download.pytorch.org/whl/cu124
 
-# Install ProtForge with Streamlit 3D Workbench & dev tools
-pip install -e ".[app,dev]"
+# Install ProtForge + FastAPI Studio + Dev dependencies
+pip install -e ".[dev]"
 ```
 
-For CPU-only environments:
-```bash
-pip install torch --index-url https://download.pytorch.org/whl/cpu
-pip install -e ".[app]"
-```
-
----
-
-## 2. Command-Line Interface (CLI)
-
-### 2.1 Full-Sequence Saturation Mutagenesis Scan
-Automatically fetch a structure from AlphaFold DB via UniProt ID (or pass `--pdb local.pdb`):
-```bash
-protforge scan --uniprot P62988 --model esm2_35m --strategy masked-marginal --out results/ubq_scan.csv
-```
-
-### 2.2 Single & Multi-Point Mutation Diagnostics (with 3D Epistasis)
-```bash
-protforge predict --pdb benchmarks/data/1pga_gb1.pdb --mutations "V39A,D40N,V39A:D40N:V54A" --model esm2_35m
-```
-
-### 2.3 Multi-Objective Pareto Rational Design (NSGA-II)
-Protect catalytic or binding-interface residues with `--protect`:
-```bash
-protforge design --pdb benchmarks/data/1pga_gb1.pdb --max-muts 3 --protect "27,31,43" --pop 60 --gen 30 --out results/gb1_pareto.csv
-```
-
-### 2.4 Benchmark & Ablation Study on Experimental DMS Data
-```bash
-protforge benchmark --dms benchmarks/data/gb1_dms_sample.csv --pdb benchmarks/data/1pga_gb1.pdb --model esm2_35m --out results/ablation.csv --plot results/ablation.png
-```
-
-### 2.5 Active Learning Closed-Loop Simulation
-```bash
-protforge al-sim --dms benchmarks/data/gb1_dms_sample.csv --pdb benchmarks/data/1pga_gb1.pdb --rounds 6 --batch 10 --seeds 5 --out results/al_sim.csv --plot results/al_curves.png
-```
-
-### 2.6 Launch the 3D Interactive Workbench
-```bash
-protforge app --port 8501
+To keep all HuggingFace, PyTorch, and ProtForge caches inside the repository directory (e.g., on Windows D drive):
+```powershell
+$env:HF_HOME = "d:\Antigravity\生物信息\.cache\huggingface"
+$env:TORCH_HOME = "d:\Antigravity\生物信息\.cache\torch"
+$env:PROTFORGE_CACHE_DIR = "d:\Antigravity\生物信息\.cache\protforge"
+$env:HF_ENDPOINT = "https://hf-mirror.com"
 ```
 
 ---
 
-## 3. Python API Quickstart
+## 2. Launching ProtForge 3D Neural Studio
 
-```python
-from protforge import (
-    ESM2Scorer,
-    GeoPLMFusion,
-    ParetoDesigner,
-    fetch_alphafold_structure,
-    load_structure,
-)
-
-# 1. Load 3D structure (local PDB/mmCIF or AlphaFold DB)
-pdb_path = fetch_alphafold_structure("P62988")  # Human Ubiquitin
-structure = load_structure(pdb_path, name="Ubiquitin")
-
-# 2. Initialize GeoPLM-Fusion with ESM-2 backbone
-scorer = ESM2Scorer(model_name="esm2_35m", strategy="masked-marginal")
-fusion = GeoPLMFusion(structure, scorer)
-
-# 3. Predict & explain a combinatorial variant
-pred = fusion.predict_one("K48R:K63R", include_developability=True)
-print("Total Score:", pred.total_score)
-print("5-Factor Attribution:", pred.attribution)
-
-# 4. Run NSGA-II Multi-Objective Rational Design
-designer = ParetoDesigner(fusion, protected_positions=[48, 63], max_mutations=3)
-result = designer.run(population_size=50, generations=25)
-print(result.to_dataframe(pareto_only=True).head())
+```bash
+protforge app --port 8000
 ```
+Open `http://127.0.0.1:8000`. Features include:
+- **3D Graph View**: Metallic-glass ribbon, toggleable k-NN geometric mesh, animated synaptic light pulses streaming along top learned `GeoGAT` 3D edges, clickable residues with concentric ripples, and spring camera fly-to.
+- **Epistasis Diagnostics**: Combinatorial mutation predictions with uncertainty intervals ($\hat{\mu} \pm \hat{\sigma}$), 5-factor attribution bars, and 3D spatial contact distances.
+- **Conservative MBO Stream**: Interactive LCB pessimism slider ($\lambda$), functional-site protection, live animated Pareto convergence comet trails, and candidate filtering.
+- **Benchmarks**: Live view of the 12-protein LOPO, epistasis extrapolation, and MBO Oracle tables, plus one-click **EN / 中文** switching.
 
 ---
 
-## 4. Reproducing Paper-Style Benchmarks
+## 3. Command-Line Interface & Reproducing GPU Benchmarks
 
 ```bash
-python benchmarks/download_datasets.py
-python benchmarks/run_ablation.py --model esm2_35m
+# Single/combinatorial mutation diagnostics
+protforge predict --pdb benchmarks/data/1pga_gb1.pdb --mutations "V39A,D40N,V39A:D40N:V54A" --model esm2_150m
+
+# Full saturation scan with AlphaFold DB auto-fetch
+protforge scan --uniprot P62988 --model esm2_150m --out results/ubq_scan.csv
+
+# Reproduce all 4 GPU benchmarks from configs/
+python -u benchmarks/download_proteingym12.py --model esm2_150m --strategy masked-marginal
+python -u benchmarks/run_lopo_benchmark.py --config configs/geoepinet_lopo_12proteins.yaml
+python -u benchmarks/run_epistasis_benchmark.py --config configs/epistasis_extrapolation.yaml
+python -u benchmarks/run_mbo_benchmark.py --config configs/conservative_mbo.yaml
+python -u benchmarks/run_explainability.py --checkpoint checkpoints/geoepinet_v2_esm150m.pt
 ```
-All tables and high-resolution (300 DPI) figures are saved to `benchmarks/results/`.

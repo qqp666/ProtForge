@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from pathlib import Path
 
 import matplotlib
@@ -268,51 +267,3 @@ def plot_active_learning_curves_mpl(
         fig.savefig(save_path, dpi=300, bbox_inches="tight")
     return fig
 
-
-def render_3dmol_html(
-    pdb_text: str,
-    *,
-    highlight_resseqs: Sequence[int] = (),
-    neighbor_resseqs: Sequence[int] = (),
-    color_by_bfactor: bool = True,
-    width: int = 680,
-    height: int = 470,
-) -> str:
-    """Render an interactive 3Dmol.js HTML snippet for embedding in Streamlit or notebooks."""
-    import py3Dmol
-
-    view = py3Dmol.view(width=width, height=height)
-    view.addModel(pdb_text, "pdb")
-
-    if color_by_bfactor:
-        view.setStyle(
-            {},
-            {
-                "cartoon": {
-                    "colorscheme": {
-                        "prop": "b",
-                        "gradient": "rwb",
-                        "min": 0,
-                        "max": 100,
-                    }
-                }
-            },
-        )
-    else:
-        view.setStyle({}, {"cartoon": {"color": "spectrum"}})
-
-    if neighbor_resseqs:
-        view.addStyle(
-            {"resi": [int(r) for r in neighbor_resseqs]},
-            {"stick": {"colorscheme": "cyanCarbon", "radius": 0.16}},
-        )
-
-    if highlight_resseqs:
-        view.addStyle(
-            {"resi": [int(r) for r in highlight_resseqs]},
-            {"stick": {"color": "#E63946", "radius": 0.28}, "sphere": {"color": "#E63946", "radius": 0.45}},
-        )
-
-    view.setBackgroundColor("#FFFFFF")
-    view.zoomTo()
-    return view._make_html()

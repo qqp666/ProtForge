@@ -15,6 +15,8 @@ from Bio.PDB.Polypeptide import is_aa
 from Bio.PDB.Structure import Structure
 from Bio.SeqUtils import seq1
 
+from protforge.config import default_cache_root
+
 # Theoretical maximum solvent accessible surface area (Tien et al., 2013, PLoS ONE, Å^2)
 MAX_ASA_TIEN: dict[str, float] = {
     "A": 129.0,
@@ -55,6 +57,11 @@ class ResidueNode:
     sasa: float  # Solvent Accessible Surface Area (Å^2)
     rsa: float  # Relative Solvent Accessibility in [0, 1]
     secondary_structure: str  # 'H' (helix), 'E' (strand), 'C' (coil/loop)
+    n_coord: np.ndarray | None = None  # shape (3,) backbone N
+    c_coord: np.ndarray | None = None  # shape (3,) backbone C
+    phi: float = 0.0  # radians
+    psi: float = 0.0  # radians
+    omega: float = math.pi  # radians
 
     @property
     def pos(self) -> int:
@@ -151,51 +158,66 @@ def _virtual_cb(n_coord: np.ndarray, ca_coord: np.ndarray, c_coord: np.ndarray) 
     return -0.58273431 * a + 0.56802827 * b - 0.54067466 * c + ca_coord
 
 
-def _assign_secondary_structure(residues_bio: list) -> list[str]:
-    """Assign lightweight 3-state secondary structure (H/E/C) via backbone phi/psi dihedrals."""
+def _assign_secondary_structure(
+    residues_bio: list,
+) -> tuple[list[str], list[tuple[float, float, float]]]:
+    """Compute backbone (phi, psi, omega) in radians and lightweight 3-state SS (H/E/C)."""
     n = len(residues_bio)
     ss = ["C"] * n
+    angles: list[tuple[float, float, float]] = [(0.0, 0.0, math.pi)] * n
     for i, res in enumerate(residues_bio):
-        if i == 0 or i == n - 1:
-            continue
-        prev_res = residues_bio[i - 1]
-        next_res = residues_bio[i + 1]
-        if not (
-            "C" in prev_res
-            and "N" in res
-            and "CA" in res
-            and "C" in res
-            and "N" in next_res
-        ):
-            continue
-        phi = math.degrees(
-            calc_dihedral(
-                prev_res["C"].get_vector(),
-                res["N"].get_vector(),
-                res["CA"].get_vector(),
-                res["C"].get_vector(),
-            )
-        )
-        psi = math.degrees(
-            calc_dihedral(
-                res["N"].get_vector(),
-                res["CA"].get_vector(),
-                res["C"].get_vector(),
-                next_res["N"].get_vector(),
-            )
-        )
-        # Standard Ramachandran basins for alpha-helix (H) and beta-strand (E)
-        if -120.0 <= phi <= -25.0 and -80.0 <= psi <= 10.0:
-            ss[i] = "H"
-        elif -175.0 <= phi <= -60.0 and (70.0 <= psi <= 180.0 or -180.0 <= psi <= -140.0):
-            ss[i] = "E"
+        phi_rad = 0.0
+        psi_rad = 0.0
+        omega_rad = math.pi
+        if i > 0:
+            prev_res = residues_bio[i - 1]
+            if "C" in prev_res and "N" in res and "CA" in res and "C" in res:
+                phi_rad = float(
+                    calc_dihedral(
+                        prev_res["C"].get_vector(),
+                        res["N"].get_vector(),
+                        res["CA"].get_vector(),
+                        res["C"].get_vector(),
+                    )
+                )
+            if "CA" in prev_res and "C" in prev_res and "N" in res and "CA" in res:
+                omega_rad = float(
+                    calc_dihedral(
+                        prev_res["CA"].get_vector(),
+                        prev_res["C"].get_vector(),
+                        res["N"].get_vector(),
+                        res["CA"].get_vector(),
+                    )
+                )
+        if i < n - 1:
+            next_res = residues_bio[i + 1]
+            if "N" in res and "CA" in res and "C" in res and "N" in next_res:
+                psi_rad = float(
+                    calc_dihedral(
+                        res["N"].get_vector(),
+                        res["CA"].get_vector(),
+                        res["C"].get_vector(),
+                        next_res["N"].get_vector(),
+                    )
+                )
+        angles[i] = (phi_rad, psi_rad, omega_rad)
+
+        if 0 < i < n - 1:
+            phi_deg = math.degrees(phi_rad)
+            psi_deg = math.degrees(psi_rad)
+            if -120.0 <= phi_deg <= -25.0 and -80.0 <= psi_deg <= 10.0:
+                ss[i] = "H"
+            elif -175.0 <= phi_deg <= -60.0 and (
+                70.0 <= psi_deg <= 180.0 or -180.0 <= psi_deg <= -140.0
+            ):
+                ss[i] = "E"
 
     # Smooth isolated single-residue assignments
     smoothed = ss.copy()
     for i in range(1, n - 1):
         if ss[i] != ss[i - 1] and ss[i] != ss[i + 1]:
             smoothed[i] = ss[i - 1] if ss[i - 1] == ss[i + 1] else "C"
-    return smoothed
+    return smoothed, angles
 
 
 def fetch_alphafold_structure(
@@ -205,7 +227,7 @@ def fetch_alphafold_structure(
 ) -> Path:
     """Fetch the latest AlphaFold DB PDB model dynamically via EBI REST API and cache locally."""
     uid = uniprot_id.strip().upper()
-    base_dir = (cache_dir or (Path.home() / ".cache" / "protforge")) / "structures"
+    base_dir = (cache_dir or default_cache_root()) / "structures"
     base_dir.mkdir(parents=True, exist_ok=True)
     cached_pdb = base_dir / f"AF_{uid}.pdb"
     if cached_pdb.exists() and cached_pdb.stat().st_size > 200:
@@ -301,7 +323,7 @@ def load_structure(
             f"Chain '{selected_chain.id}' in '{struct_name}' contains no standard amino acids."
         )
 
-    ss_list = _assign_secondary_structure(residues_bio)
+    ss_list, angles_list = _assign_secondary_structure(residues_bio)
 
     nodes: list[ResidueNode] = []
     seq_chars: list[str] = []
@@ -313,20 +335,19 @@ def load_structure(
         if aa1 not in MAX_ASA_TIEN:
             continue
         ca = res["CA"].get_coord().astype(float)
+        n_c = res["N"].get_coord().astype(float) if "N" in res else ca + np.array([-1.2, 0.0, 0.0])
+        c_c = res["C"].get_coord().astype(float) if "C" in res else ca + np.array([1.2, 0.0, 0.0])
         if "CB" in res:
             cb = res["CB"].get_coord().astype(float)
         elif "N" in res and "C" in res:
-            cb = _virtual_cb(
-                res["N"].get_coord().astype(float),
-                ca,
-                res["C"].get_coord().astype(float),
-            )
+            cb = _virtual_cb(n_c, ca, c_c)
         else:
             cb = ca.copy()
 
         bf = float(res["CA"].get_bfactor())
         sasa = float(getattr(res, "sasa", 0.0))
         rsa = float(np.clip(sasa / MAX_ASA_TIEN[aa1], 0.0, 1.0))
+        phi_r, psi_r, omega_r = angles_list[idx]
 
         nodes.append(
             ResidueNode(
@@ -339,6 +360,11 @@ def load_structure(
                 sasa=sasa,
                 rsa=rsa,
                 secondary_structure=ss_list[idx],
+                n_coord=n_c,
+                c_coord=c_c,
+                phi=phi_r,
+                psi=psi_r,
+                omega=omega_r,
             )
         )
         seq_chars.append(aa1)

@@ -16,13 +16,12 @@ from protforge.viz.plots import (
     plot_attribution_plotly,
     plot_mutation_heatmap_plotly,
     plot_pareto_frontier_plotly,
-    render_3dmol_html,
 )
 
 runner = CliRunner()
 
 
-def test_plotly_matplotlib_and_3dmol_renderers(
+def test_plotly_and_matplotlib_renderers(
     mini_fusion: GeoPLMFusion, tmp_path: Path
 ) -> None:
     fig_hm = plot_mutation_heatmap_plotly(mini_fusion, start_pos=1, end_pos=10)
@@ -38,18 +37,10 @@ def test_plotly_matplotlib_and_3dmol_renderers(
     fig_pf = plot_pareto_frontier_plotly(res)
     assert len(fig_pf.data) >= 1
 
-    html = render_3dmol_html(
-        mini_fusion.structure.pdb_text,
-        highlight_resseqs=[1],
-        neighbor_resseqs=[2, 3],
-    )
-    assert "3Dmol" in html or "viewer" in html.lower()
-
-    # Matplotlib benchmark figures save cleanly to disk
     ab_df = pd.DataFrame(
         [
             {"dataset": "Demo", "method": "BLOSUM62", "spearman": 0.40},
-            {"dataset": "Demo", "method": "GeoPLM-Fusion (Full)", "spearman": 0.72},
+            {"dataset": "Demo", "method": "GeoEpiNet (Full)", "spearman": 0.72},
         ]
     )
     ab_png = tmp_path / "ab.png"

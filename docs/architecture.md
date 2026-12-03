@@ -1,82 +1,52 @@
-# ProtForge Architecture & Mathematical Formulation
+# ProtForge v2.0 Architecture & Mathematical Formulation
 
-This document details the algorithmic design, biophysical modeling assumptions, and optimization procedures implemented in **ProtForge**.
-
----
-
-## 1. Problem Formulation
-
-Given a wild-type protein sequence $x = (x_1, \dots, x_L) \in \mathcal{A}^L$ ($|\mathcal{A}| = 20$) and its 3D atomic coordinates $\mathcal{S}$ (from experimental PDB/mmCIF or AlphaFold DB), a variant is defined by a set of $k \ge 1$ substitutions:
-
-$$M = \{(i_1, w_{i_1} \to a_{i_1}), \dots, (i_k, w_{i_k} \to a_{i_k})\}, \quad i_u \neq i_v.$$
-
-ProtForge addresses three tightly coupled computational protein engineering problems:
-1. **Zero-Shot Variant Effect Prediction & Attribution**: Estimate $\Delta f(M)$ without experimental labels while decomposing the score into interpretable evolutionary and 3D biophysical mechanisms.
-2. **Few-Shot Active Learning**: Given a small wet-lab dataset $\mathcal{D}_t = \{(M_n, y_n)\}_{n=1}^{N_t}$, estimate posterior fitness $\hat{\mu}(M)$ and epistemic uncertainty $\hat{\sigma}(M)$ to select the next informative batch.
-3. **Multi-Objective Rational Design**: Discover non-dominated multi-point variants optimizing competing fitness, stability, developability, and synthesis-budget objectives under functional-site protection constraints.
+This document describes the SE(3)-invariant 3D geometric deep learning model (**`GeoEpiNet`**), scale-invariant cross-protein training objective, physical interpretability estimators, and Conservative Offline Model-Based Optimization (**MBO**) implemented in ProtForge v2.0.
 
 ---
 
-## 2. GeoPLM-Fusion & 3D Spatial Epistasis
+## 1. SE(3)-Invariant 3D Protein Graph (`src/protforge/graph/protein_graph.py`)
 
-### 2.1 Evolutionary Likelihood Backbone (ESM-2)
-Using a pretrained masked protein language model $P_\theta$ (ESM-2: 8M, 35M, 150M, or 650M), we compute the per-site log-likelihood ratio (LLR) for each substitution $w_i \to a_i$:
+Given backbone atomic coordinates $(N_i, C_{\alpha,i}, C_i)$ and $C_{\beta,i}$ (with ideal virtual $C_\beta$ placement for Glycine), ProtForge constructs a local right-handed orthonormal frame $\mathbf{O}_i \in SO(3)$ per residue via Gram-Schmidt orthogonalization:
 
-$$\Delta \ell_{\text{PLM}}(i, a) = \log P_\theta(X_i = a \mid X_{\setminus i}) - \log P_\theta(X_i = w_i \mid X_{\setminus i})$$
+$$\mathbf{u}_i = \frac{C_i - C_{\alpha,i}}{\|C_i - C_{\alpha,i}\|_2}, \qquad \mathbf{e}_{i,2} = \text{normalize}\!\Big((N_i - C_{\alpha,i}) - \langle \mathbf{u}_i, N_i - C_{\alpha,i}\rangle \mathbf{u}_i\Big), \qquad \mathbf{O}_i = [\mathbf{u}_i,\; \mathbf{e}_{i,2},\; \mathbf{u}_i \times \mathbf{e}_{i,2}].$$
 
-under `masked-marginal` scoring (or `wt-marginal` for single-pass acceleration). Outputs and final-layer residue embeddings $\mathbf{H} \in \mathbb{R}^{L \times D}$ are SHA-256 cached to disk.
-
-### 2.2 3D Structural Microenvironment Extractor
-From the 3D structure $\mathcal{S}$, ProtForge computes:
-- **Solvent Accessibility & Burial**: Shrake-Rupley SASA normalized by Tien et al. (2013) MaxASA yields $\text{RSA}_i \in [0, 1]$ and burial $b_i = 1 - \text{RSA}_i$.
-- **$C_\beta$ Spatial Contact Graph**: Pairwise Euclidean distances $d_{ij} = \|\mathbf{r}_i^{C_\beta} - \mathbf{r}_j^{C_\beta}\|_2$ (using ideal virtual $C_\beta$ for Glycine) and local contact degree $c_i = |\{j \neq i : d_{ij} \le 8.0\,\text{\AA}\}|$.
-- **Secondary Structure Proxy**: Backbone $(\phi_i, \psi_i)$ Ramachandran basins classify each site as $\alpha$-helix (`H`), $\beta$-strand (`E`), or coil/loop (`C`) natively with zero external binaries.
-
-For each single mutation $m = (i, w \to a)$, three physically grounded stability components are computed:
-1. **Burial & Packing ($s_{\text{burial}}$)**: Penalizes bulky steric clashes ($\Delta V > 0$) and cavity formation ($\Delta V < 0$) scaled by burial $b_i$ and packing density $c_i$, plus hydrophobic-core matching.
-2. **Electrostatics & Local Polarity ($s_{\text{elec}}$)**: Penalizes uncompensated buried charge desolvation ($b_i^{1.6}$) and evaluates Coulombic compatibility with the distance-weighted 3D neighbor charge field.
-3. **Backbone & Secondary Structure Strain ($s_{\text{bb}}$)**: Incorporates Pace-Scholtz helix / Chou-Fasman sheet propensities and helix/strand Proline-breaker penalties.
-
-### 2.3 Z-Score Calibrated Fusion & 3D Spatial Epistasis
-Because PLM log-likelihood scales vary with model capacity and protein family, ProtForge calibrates both evolutionary and structural landscapes over the $19L$ wild-type single-mutation reference distribution:
-
-$$z_{\text{PLM}}(m) = \frac{\Delta \ell_{\text{PLM}}(m) - \mu_{\text{PLM}}}{\sigma_{\text{PLM}}}, \qquad z_{\text{struct}}(m) = \frac{s_{\text{struct}}(m) - \mu_{\text{struct}}}{\sigma_{\text{struct}}}.$$
-
-For a combinatorial variant $M$, the total fused prediction incorporates an explicit **3D spatial epistasis coupling term**:
-
-$$S(M) = \sum_{m \in M} \Big(w_{\text{PLM}}\, z_{\text{PLM}}(m) + w_{\text{struct}}\, z_{\text{struct}}(m)\Big) + \lambda_{\text{epi}} \sum_{\{a,b\} \subset M} K(d_{ab}) \cdot \Phi(a, b)$$
-
-where the smooth radial contact kernel is:
-
-$$K(d_{ab}) = \exp\!\left(-\frac{\max(0, d_{ab} - d_0)^2}{2\sigma^2}\right) \cdot \mathbb{I}(d_{ab} \le d_{\max}), \quad d_0 = 4.5\,\text{\AA},\; \sigma = 3.0\,\text{\AA},\; d_{\max} = 12.0\,\text{\AA}.$$
-
-The physical interaction $\Phi(a, b)$ captures:
-- **Electrostatic salt-bridge rescue vs. repulsion** ($\Delta q_a \Delta q_b < 0$ vs. $> 0$),
-- **Steric cavity compensation vs. core clash** ($\Delta v_a \Delta v_b < 0$ vs. $\Delta v_a, \Delta v_b > 0$),
-- **Cooperative hydrophobic core collapse** ($\Delta h_a < 0, \Delta h_b < 0$ at buried contacts).
-
-Finally, `GeoPLMFusion` partitions $S(M)$ into **5 exact additive attributions** (`evolutionary`, `burial_packing`, `electrostatics`, `backbone_strain`, `spatial_epistasis`) satisfying $\sum_{c=1}^{5} \text{attr}_c(M) = S(M)$.
+Under any global 3D rigid motion $\mathbf{x} \mapsto \mathbf{R}\mathbf{x} + \mathbf{t}$ with $\mathbf{R} \in SO(3)$, frames transform equivariantly ($\mathbf{O}_i \mapsto \mathbf{R}\mathbf{O}_i$), making all relative quantities strictly invariant:
+- **41-dim Directed Edge Features** $\mathbf{e}_{i \to j}$ over $k$-NN spatial neighbors ($K=16$):
+  - 16 Gaussian RBFs on $\|C_{\alpha,j} - C_{\alpha,i}\|_2 \in [2, 20]\,\text{\AA}$
+  - 12 Gaussian RBFs on $\|C_{\beta,j} - C_{\beta,i}\|_2 \in [2, 16]\,\text{\AA}$
+  - Local relative unit direction $\mathbf{O}_i^\top \frac{C_{\alpha,j} - C_{\alpha,i}}{\|C_{\alpha,j} - C_{\alpha,i}\|_2} \in \mathbb{R}^3$
+  - Canonical unit quaternion $\mathbf{q}_{ij} \in \mathbb{R}^4$ ($q_w \ge 0$) extracted from $\mathbf{O}_i^\top \mathbf{O}_j$
+  - 6-dim signed sinusoidal + log-distance encoding of sequence separation $(j - i)$
+- **18-dim Invariant Node Geometry** $\mathbf{v}_i^{\text{geo}}$:
+  - $\sin/\cos(\phi_i, \psi_i, \omega_i)$ backbone dihedrals (6), Shrake-Rupley RSA / burial / normalized contact degree (3), 3-state secondary structure one-hot (3), local $C_\beta$ vector $\mathbf{O}_i^\top(C_{\beta,i} - C_{\alpha,i})$ (3), normalized B-factor/pLDDT and sinusoidal sequence position (3).
 
 ---
 
-## 3. Few-Shot Active Learning (`ProtForge-AL`)
+## 2. `GeoEpiNet` Cross-Modal Geometric Graph Attention (`src/protforge/nn/`)
 
-For each variant $M$, ProtForge constructs a joint feature representation combining:
-- Calibrated zero-shot scalar priors & 5-factor breakdown,
-- Mean-pooled 16-dimensional 3D structural microenvironment features,
-- Mutant amino acid composition vector (20-dim),
-- Mean-pooled ESM-2 final-layer contextual embeddings at the mutated sites.
-
-A regularized **Bootstrap PCA + Ridge Ensemble** ($B$ bootstrap resamples) produces posterior mean $\hat{\mu}(M)$ and epistemic uncertainty $\hat{\sigma}(M)$. Candidate batches are ranked by:
-- **Upper Confidence Bound (UCB)**: $\alpha_{\text{UCB}}(M) = \hat{\mu}(M) + \beta \hat{\sigma}(M)$
-- **Expected Improvement (EI)**: $\alpha_{\text{EI}}(M) = (\hat{\mu}(M) - y^*) \Phi(Z) + \hat{\sigma}(M) \phi(Z)$
+1. **Cross-Modal Node Projection & 3-Layer `GeoGATLayer`**:
+   Concatenated ESM-2 (`150M`, `masked-marginal`) contextual embeddings $\mathbf{h}_i^{\text{ESM}}$ and $\mathbf{v}_i^{\text{geo}}$ are projected to $\mathbf{z}_i^{(0)} \in \mathbb{R}^{128}$ and refined through 3 Pre-LayerNorm edge-conditioned multi-head graph attention layers ($H=4$ heads) with residual SiLU FFN and edge updates, yielding residue embeddings $\mathbf{z}_i^{(L)}$ and spatial attention maps $\alpha_{ij}^{(h)}$.
+2. **Gated Residual Main Effect Head**:
+   For each substitution $m = (i, w \to a)$, a mutation vector $\mathbf{u}_m = \text{MLP}([\mathbf{z}_i^{(L)} \,\|\, \mathbf{E}_a - \mathbf{E}_w \,\|\, \mathbf{E}_a \odot \mathbf{E}_w \,\|\, \Delta\ell_{\text{ESM}}(m)])$ predicts structural corrections anchored on the zero-shot PLM prior:
+   $$y_{\text{main}}(m) = \gamma \cdot \Delta\ell_{\text{ESM}}(m) + \text{MLP}_{\text{main}}(\mathbf{u}_m).$$
+3. **Permutation-Invariant Distance-Gated Bilinear Epistasis Head**:
+   For combinatorial variants $M$ ($|M| \ge 2$), each unordered pair $\{a, b\} \subset M$ receives symmetrized edge features $\mathbf{e}_{ab}^{\text{sym}} = \frac{1}{2}(\mathbf{e}_{a\to b} + \mathbf{e}_{b\to a})$ and strictly symmetric bilinear interactions:
+   $$\Delta y_{\text{epi}}(a, b) = \sigma(\text{MLP}_{\text{gate}}(\mathbf{e}_{ab}^{\text{sym}})) \cdot \text{MLP}_{\text{epi}}([\mathbf{u}_a \odot \mathbf{u}_b \,\|\, \mathbf{u}_a + \mathbf{u}_b \,\|\, \mathbf{e}_{ab}^{\text{sym}}])$$
+   with a zero-initialized output layer so additive priors remain intact at epoch 0.
 
 ---
 
-## 4. Multi-Objective Pareto Rational Design (`ParetoDesigner`)
+## 3. Scale-Invariant Cross-Protein Ranking & Deep Ensemble Uncertainty
 
-`ParetoDesigner` applies **NSGA-II** (fast non-dominated sorting + crowding distance elitism) over combinatorial mutant genotypes respecting protected catalytic/binding sites $\mathcal{P}$ and mutation budget $k \in [k_{\min}, k_{\max}]$. Four objectives are simultaneously maximized:
+Because experimental DMS fitness scales differ arbitrarily across proteins, `CompositeRankingLoss` combines:
+- **ListMLE Loss** over full assay mini-batches ($B=768$) maximizing Plackett-Luce permutation likelihood,
+- **Pairwise Softplus Margin Loss**, and
+- **Within-Assay Z-Scored Heteroscedastic Huber NLL** supervising $\log \hat{\sigma}^2_{\text{ale}}(M)$.
 
-$$\mathbf{F}(M) = \Big(\; F_{\text{evo}}(M),\;\; F_{\text{struct+epi}}(M),\;\; \Delta F_{\text{dev}}(M),\;\; -|M| \;\Big)$$
+Training $E$ independent ensemble members yields total predictive uncertainty $\hat{\sigma}_{\text{total}}(M) = \sqrt{\hat{\sigma}^2_{\text{epistemic}}(M) + \hat{\sigma}^2_{\text{aleatoric}}(M)}$.
 
-where $\Delta F_{\text{dev}}(M)$ captures changes in predicted solubility index, GRAVY hydropathy balance, net charge density at pH 7.4, and 7-residue sliding-window hydrophobic aggregation patches.
+---
+
+## 4. Conservative Offline MBO (`src/protforge/design/mbo.py`)
+
+To avoid surrogate exploitation in out-of-distribution sequence space, `ConservativeMBODesigner` replaces naive mean maximization with the Lower Confidence Bound objective $\text{LCB}(M) = \hat{\mu}(M) - \lambda\hat{\sigma}(M)$ inside multi-objective NSGA-II (optimizing LCB fitness, learned epistasis, $\Delta$ developability, and $-|M|$) and Gibbs-MCMC samplers while strictly protecting user-specified functional positions.

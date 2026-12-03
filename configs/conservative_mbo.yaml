@@ -1,0 +1,16 @@
+experiment: conservative_offline_mbo
+plm_model: esm2_150m
+scoring_strategy: masked-marginal
+training:
+  epochs: 26
+  batch_size: 768
+  lr: 0.001
+  use_amp: true
+  n_ensemble: 5
+  seed: 42
+offline_percentile_cutoff: 70.0
+lcb_lambdas: [0.0, 0.5, 1.0, 2.0]
+top_k_evaluate: 30
+datasets:
+  - gb1_olson
+  - gfp_sarkisyan

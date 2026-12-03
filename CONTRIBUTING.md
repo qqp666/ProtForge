@@ -1,29 +1,32 @@
 # Contributing to ProtForge
 
-Thank you for your interest in contributing to **ProtForge**! Contributions from computational biologists, machine learning researchers, and software engineers are warmly welcome.
+Thank you for your interest in contributing to **ProtForge**!
 
 ## Development Setup
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/ProtForge.git
+git clone https://github.com/qqp666/ProtForge.git
 cd ProtForge
 python -m venv .venv
 source .venv/bin/activate  # or .venv\Scripts\activate on Windows
-pip install -e ".[app,dev]"
+pip install -e ".[dev]"
+```
+
+### Frontend Development (Optional)
+
+If modifying the React + Three.js studio under `frontend/`:
+
+```bash
+cd frontend
+npm install
+npm run build   # outputs compiled assets into src/protforge/web/static/
 ```
 
 ## Code Quality & Testing
 
-Before opening a pull request, please ensure linting and all unit tests pass:
+Before opening a pull request, verify linting and all unit tests pass:
 
 ```bash
-ruff check src tests app benchmarks
+ruff check src tests benchmarks
 pytest -v --cov=protforge tests/
 ```
-
-## Areas for Contribution
-
-- Additional protein language model backends (e.g., ESM-C, SaProt, ProstT5)
-- Expanded ProteinGym DMS benchmark assays and clinical variant (ClinVar) evaluation scripts
-- Learned neural epistasis interaction heads trained on double-mutant libraries
-- Structure-conditioned inverse folding priors (e.g., ProteinMPNN / ESM-IF1) integrated into `GeoPLMFusion`

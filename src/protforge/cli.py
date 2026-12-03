@@ -1,9 +1,10 @@
-"""Typer CLI entry point for ProtForge."""
+"""Typer CLI entry point for ProtForge v2.0."""
 
 from __future__ import annotations
 
 import subprocess
 import sys
+import webbrowser
 from pathlib import Path
 
 import pandas as pd
@@ -11,7 +12,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from protforge.config import ProtForgeConfig
+from protforge.config import ProtForgeConfig, configure_local_hf_cache
 from protforge.design.nsga2 import ParetoDesigner
 from protforge.eval.runner import run_dms_ablation
 from protforge.io.structure import ProteinStructure, fetch_alphafold_structure, load_structure
@@ -22,7 +23,7 @@ from protforge.viz.plots import plot_ablation_bar_mpl, plot_active_learning_curv
 
 app = typer.Typer(
     name="protforge",
-    help="ProtForge: Structure-aware protein mutation effect prediction, epistasis modeling & multi-objective rational design.",
+    help="ProtForge v2.0: SE(3)-invariant geometric deep learning, epistasis modeling & conservative MBO.",
     add_completion=False,
 )
 console = Console()
@@ -73,12 +74,13 @@ def scan(
     pdb: Path | None = typer.Option(None, "--pdb", help="Path to local PDB or mmCIF structure."),
     uniprot: str | None = typer.Option(None, "--uniprot", help="UniProt ID to auto-fetch from AlphaFold DB."),
     chain: str | None = typer.Option(None, "--chain", help="Chain ID (defaults to longest chain)."),
-    model: str = typer.Option("esm2_35m", "--model", help="esm2_8m | esm2_35m | esm2_150m | esm2_650m | blosum."),
+    model: str = typer.Option("esm2_150m", "--model", help="esm2_8m | esm2_35m | esm2_150m | esm2_650m | blosum."),
     strategy: str = typer.Option("masked-marginal", "--strategy", help="masked-marginal | wt-marginal."),
     device: str = typer.Option("auto", "--device", help="auto | cuda | cpu."),
     out: Path = typer.Option(Path("protforge_scan.csv"), "--out", help="Output CSV path."),
 ) -> None:
-    """Run full-sequence saturation mutagenesis scan with GeoPLM-Fusion."""
+    """Run full-sequence saturation mutagenesis scan."""
+    configure_local_hf_cache()
     cfg = ProtForgeConfig(model_name=model, device=device, scoring_strategy=strategy)  # type: ignore[arg-type]
     struct = _load_target_structure(pdb, uniprot, chain, cfg)
     scorer = _build_scorer(model, strategy, device, cfg)
@@ -111,12 +113,13 @@ def predict(
     pdb: Path | None = typer.Option(None, "--pdb", help="Path to local PDB/mmCIF structure."),
     uniprot: str | None = typer.Option(None, "--uniprot", help="UniProt ID for AlphaFold DB."),
     chain: str | None = typer.Option(None, "--chain", help="Chain ID."),
-    model: str = typer.Option("esm2_35m", "--model", help="ESM-2 alias or 'blosum'."),
+    model: str = typer.Option("esm2_150m", "--model", help="ESM-2 alias or 'blosum'."),
     strategy: str = typer.Option("masked-marginal", "--strategy", help="masked-marginal | wt-marginal."),
     device: str = typer.Option("auto", "--device", help="auto | cuda | cpu."),
     out: Path | None = typer.Option(None, "--out", help="Optional CSV output path."),
 ) -> None:
-    """Predict fused scores, 3D epistasis, and 5-factor attribution for specific variants."""
+    """Predict mutation scores, 3D epistasis, and 5-factor attribution."""
+    configure_local_hf_cache()
     cfg = ProtForgeConfig(model_name=model, device=device, scoring_strategy=strategy)  # type: ignore[arg-type]
     struct = _load_target_structure(pdb, uniprot, chain, cfg)
     scorer = _build_scorer(model, strategy, device, cfg)
@@ -143,15 +146,6 @@ def predict(
         )
     console.print(table)
 
-    for p in preds:
-        if p.epistasis_pairs:
-            console.print(f"\n[bold]3D Epistasis Pairs for {p.mutation_str}:[/bold]")
-            for ep in p.epistasis_pairs:
-                console.print(
-                    f"  {ep.mut_a} <-> {ep.mut_b} | d={ep.distance_angstrom:.2f} Å | "
-                    f"coupling={ep.total_coupling:+.3f} ({ep.mechanism})"
-                )
-
     if out is not None:
         out.parent.mkdir(parents=True, exist_ok=True)
         pd.DataFrame([p.to_dict() for p in preds]).to_csv(out, index=False)
@@ -167,42 +161,25 @@ def design(
     protect: str = typer.Option("", "--protect", help="Comma-separated 1-based protected residue positions."),
     pop: int = typer.Option(50, "--pop", help="NSGA-II population size."),
     gen: int = typer.Option(25, "--gen", help="NSGA-II generations."),
-    model: str = typer.Option("esm2_35m", "--model", help="ESM-2 alias or 'blosum'."),
-    strategy: str = typer.Option("wt-marginal", "--strategy", help="masked-marginal | wt-marginal."),
+    model: str = typer.Option("esm2_150m", "--model", help="ESM-2 alias or 'blosum'."),
+    strategy: str = typer.Option("masked-marginal", "--strategy", help="masked-marginal | wt-marginal."),
     device: str = typer.Option("auto", "--device", help="auto | cuda | cpu."),
     out: Path = typer.Option(Path("protforge_pareto_designs.csv"), "--out", help="Output CSV path."),
 ) -> None:
-    """Run NSGA-II multi-objective Pareto rational protein design."""
+    """Run multi-objective Pareto rational protein design."""
+    configure_local_hf_cache()
     cfg = ProtForgeConfig(model_name=model, device=device, scoring_strategy=strategy)  # type: ignore[arg-type]
     struct = _load_target_structure(pdb, uniprot, chain, cfg)
     scorer = _build_scorer(model, strategy, device, cfg)
     fusion = GeoPLMFusion(struct, scorer)
 
     protected_pos = [int(x.strip()) for x in protect.split(",") if x.strip()]
-    designer = ParetoDesigner(
-        fusion,
-        protected_positions=protected_pos,
-        max_mutations=max_muts,
-    )
+    designer = ParetoDesigner(fusion, protected_positions=protected_pos, max_mutations=max_muts)
     res = designer.run(population_size=pop, generations=gen)
     df = res.to_dataframe(pareto_only=True)
     out.parent.mkdir(parents=True, exist_ok=True)
     df.to_csv(out, index=False)
-
-    table = Table(title=f"Pareto Frontier Variants ({len(df)} non-dominated designs)")
-    for col in ["mutation", "num_mutations", "total_fused_score", "evolutionary_fitness", "structural_stability", "delta_developability"]:
-        table.add_column(col)
-    for _, r in df.head(15).iterrows():
-        table.add_row(
-            str(r["mutation"]),
-            str(int(r["num_mutations"])),
-            f"{r['total_fused_score']:+.3f}",
-            f"{r['evolutionary_fitness']:+.3f}",
-            f"{r['structural_stability']:+.3f}",
-            f"{r['delta_developability']:+.3f}",
-        )
-    console.print(table)
-    console.print(f"[green]Saved Pareto frontier designs to {out}[/green]")
+    console.print(f"[green]Saved {len(df)} Pareto frontier designs to {out}[/green]")
 
 
 @app.command(name="al-sim")
@@ -211,7 +188,7 @@ def al_sim(
     pdb: Path | None = typer.Option(None, "--pdb", help="Path to local PDB/mmCIF structure."),
     uniprot: str | None = typer.Option(None, "--uniprot", help="UniProt ID for AlphaFold DB."),
     chain: str | None = typer.Option(None, "--chain", help="Chain ID."),
-    model: str = typer.Option("esm2_35m", "--model", help="ESM-2 alias or 'blosum'."),
+    model: str = typer.Option("esm2_150m", "--model", help="ESM-2 alias or 'blosum'."),
     rounds: int = typer.Option(6, "--rounds", help="Active learning rounds."),
     batch: int = typer.Option(10, "--batch", help="Variants selected per round."),
     seeds: int = typer.Option(5, "--seeds", help="Random seeds to average."),
@@ -219,26 +196,21 @@ def al_sim(
     plot_out: Path | None = typer.Option(None, "--plot", help="Optional output PNG figure path."),
 ) -> None:
     """Simulate multi-round Active Learning (UCB/EI/Greedy vs. Random) on a DMS dataset."""
+    configure_local_hf_cache()
     cfg = ProtForgeConfig(model_name=model)
     struct = _load_target_structure(pdb, uniprot, chain, cfg)
-    scorer = _build_scorer(model, "wt-marginal", "auto", cfg)
+    scorer = _build_scorer(model, "masked-marginal", "auto", cfg)
     fusion = GeoPLMFusion(struct, scorer)
 
     df_dms = pd.read_csv(dms)
     X_all = fusion.extract_mutation_features(df_dms["mutation"].tolist())
     y_all = df_dms["fitness"].to_numpy(dtype=float)
 
-    al_df = simulate_active_learning(
-        X_all, y_all, batch_size=batch, n_rounds=rounds, n_seeds=seeds
-    )
+    al_df = simulate_active_learning(X_all, y_all, batch_size=batch, n_rounds=rounds, n_seeds=seeds)
     out.parent.mkdir(parents=True, exist_ok=True)
     al_df.to_csv(out, index=False)
-
-    final_r = al_df[al_df["round"] == rounds].groupby("strategy")[["top_recall", "best_fitness"]].mean()
-    console.print(final_r)
     if plot_out is not None:
         plot_active_learning_curves_mpl(al_df, save_path=plot_out)
-        console.print(f"[green]Saved Active Learning plot to {plot_out}[/green]")
 
 
 @app.command()
@@ -247,12 +219,13 @@ def benchmark(
     pdb: Path | None = typer.Option(None, "--pdb", help="Path to local PDB/mmCIF structure."),
     uniprot: str | None = typer.Option(None, "--uniprot", help="UniProt ID for AlphaFold DB."),
     chain: str | None = typer.Option(None, "--chain", help="Chain ID."),
-    model: str = typer.Option("esm2_35m", "--model", help="ESM-2 alias or 'blosum'."),
+    model: str = typer.Option("esm2_150m", "--model", help="ESM-2 alias or 'blosum'."),
     strategy: str = typer.Option("masked-marginal", "--strategy", help="masked-marginal | wt-marginal."),
     out: Path = typer.Option(Path("protforge_benchmark.csv"), "--out", help="Output CSV path."),
     plot_out: Path | None = typer.Option(None, "--plot", help="Optional output PNG figure path."),
 ) -> None:
-    """Run baseline comparison and ablation study on a DMS dataset."""
+    """Run baseline comparison and ablation study on a single DMS dataset."""
+    configure_local_hf_cache()
     cfg = ProtForgeConfig(model_name=model, scoring_strategy=strategy)  # type: ignore[arg-type]
     struct = _load_target_structure(pdb, uniprot, chain, cfg)
     scorer = _build_scorer(model, strategy, "auto", cfg)
@@ -260,46 +233,56 @@ def benchmark(
 
     df_dms = pd.read_csv(dms)
     res_df = run_dms_ablation(
-        fusion,
-        df_dms["mutation"].tolist(),
-        df_dms["fitness"].to_numpy(dtype=float),
-        dataset_name=dms.stem,
+        fusion, df_dms["mutation"].tolist(), df_dms["fitness"].to_numpy(dtype=float), dataset_name=dms.stem
     )
     out.parent.mkdir(parents=True, exist_ok=True)
     res_df.to_csv(out, index=False)
-
-    table = Table(title=f"Ablation Benchmark Results ({dms.stem})")
-    for col in ["method", "spearman", "ndcg_10", "top10_recall", "auroc"]:
-        table.add_column(col)
-    for _, r in res_df.iterrows():
-        table.add_row(
-            str(r["method"]),
-            f"{r['spearman']:.4f}",
-            f"{r['ndcg_10']:.4f}",
-            f"{r['top10_recall']:.4f}",
-            f"{r['auroc']:.4f}",
-        )
-    console.print(table)
     if plot_out is not None:
         plot_ablation_bar_mpl(res_df, save_path=plot_out)
-        console.print(f"[green]Saved benchmark figure to {plot_out}[/green]")
+
+
+@app.command(name="eval-lopo")
+def eval_lopo(
+    config: Path = typer.Option(Path("configs/geoepinet_lopo_12proteins.yaml"), "--config", help="YAML config path."),
+) -> None:
+    """Run the 12-protein Leave-One-Protein-Out (LOPO) GeoEpiNet GPU benchmark."""
+    script = Path(__file__).resolve().parents[2] / "benchmarks" / "run_lopo_benchmark.py"
+    subprocess.run([sys.executable, str(script), "--config", str(config)], check=True)
+
+
+@app.command(name="eval-epistasis")
+def eval_epistasis(
+    config: Path = typer.Option(Path("configs/epistasis_extrapolation.yaml"), "--config", help="YAML config path."),
+) -> None:
+    """Run the Single-to-Multi Epistasis Extrapolation benchmark."""
+    script = Path(__file__).resolve().parents[2] / "benchmarks" / "run_epistasis_benchmark.py"
+    subprocess.run([sys.executable, str(script), "--config", str(config)], check=True)
+
+
+@app.command(name="eval-mbo")
+def eval_mbo(
+    config: Path = typer.Option(Path("configs/conservative_mbo.yaml"), "--config", help="YAML config path."),
+) -> None:
+    """Run the Conservative Offline MBO Oracle benchmark."""
+    script = Path(__file__).resolve().parents[2] / "benchmarks" / "run_mbo_benchmark.py"
+    subprocess.run([sys.executable, str(script), "--config", str(config)], check=True)
 
 
 @app.command(name="app")
 def launch_app(
-    port: int = typer.Option(8501, "--port", help="Streamlit server port."),
+    host: str = typer.Option("127.0.0.1", "--host", help="Bind host."),
+    port: int = typer.Option(8000, "--port", help="FastAPI server port."),
+    no_browser: bool = typer.Option(False, "--no-browser", help="Do not auto-open browser."),
 ) -> None:
-    """Launch the interactive ProtForge 3D Streamlit Workbench."""
-    repo_app = Path(__file__).resolve().parents[2] / "app" / "streamlit_app.py"
-    if not repo_app.exists():
-        repo_app = Path.cwd() / "app" / "streamlit_app.py"
-    if not repo_app.exists():
-        raise typer.BadParameter(f"Cannot locate Streamlit app at {repo_app}")
-    console.print(f"[green]Launching ProtForge Workbench on http://localhost:{port}[/green]")
-    subprocess.run(
-        [sys.executable, "-m", "streamlit", "run", str(repo_app), "--server.port", str(port)],
-        check=False,
-    )
+    """Launch the ProtForge Studio FastAPI + Three.js 3D Liquid-Glass Workbench."""
+    import uvicorn
+
+    configure_local_hf_cache()
+    url = f"http://{host}:{port}"
+    console.print(f"[green]Launching ProtForge Studio at {url}[/green]")
+    if not no_browser:
+        webbrowser.open(url)
+    uvicorn.run("protforge.web.api:app", host=host, port=port, log_level="info")
 
 
 if __name__ == "__main__":

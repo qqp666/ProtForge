@@ -20,11 +20,16 @@ wheels/
 .installed.cfg
 *.egg
 
-# Virtual environments
+# Virtual environments & local D-drive caches
 .venv/
 venv/
 ENV/
 env/
+.cache/
+
+# Frontend build deps (built static assets in src/protforge/web/static/ ARE tracked)
+frontend/node_modules/
+frontend/dist/
 
 # Testing & linting
 .pytest_cache/
@@ -36,14 +41,11 @@ htmlcov/
 # Jupyter
 .ipynb_checkpoints/
 
-# ProtForge runtime caches & large downloads
+# Raw large ProteinGym downloads (benchmarks/data/ & benchmarks/results/ ARE tracked)
 .protforge_cache/
 benchmarks/cache/
 benchmarks/raw_data/
-*.pt
-*.pth
-*.bin
-*.safetensors
+benchmarks/data12/
 
 # IDE & OS
 .vscode/

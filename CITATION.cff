@@ -1,17 +1,18 @@
 cff-version: 1.2.0
-title: "ProtForge: Structure-Aware Protein Mutation Effect Prediction, Epistasis Modeling & Multi-Objective Rational Design Toolkit"
+title: "ProtForge: SE(3)-Invariant 3D Geometric Deep Learning for Protein Mutation Effect Prediction, Epistasis Extrapolation, and Conservative Offline MBO"
 message: "If you use ProtForge in your research, please cite this software."
 type: software
 authors:
-  - name: "ProtForge Contributors"
-version: 0.1.0
-date-released: 2026-11-30
+  - alias: "qqp666"
+version: 2.0.0
+date-released: 2026-12-03
 license: MIT
+repository-code: "https://github.com/qqp666/ProtForge"
 keywords:
   - protein engineering
+  - geometric deep learning
+  - se3-invariant
   - mutation effect prediction
-  - protein language model
   - epistasis
-  - active learning
-  - multi-objective optimization
+  - model-based optimization
   - bioinformatics

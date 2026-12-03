@@ -1,10 +1,11 @@
-# ProtForge
+# ProtForge v2.0
 
-**Structure-Aware Protein Mutation Effect Prediction, 3D Epistasis Modeling, Few-Shot Active Learning & Multi-Objective Pareto Rational Design**
+**SE(3)-Invariant 3D Geometric Deep Learning for Protein Mutation Effect Prediction, Epistasis Extrapolation, Conservative Offline MBO & Spatial 3D Neural Studio**
 
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
+[![PyTorch 2.2+](https://img.shields.io/badge/PyTorch-2.2%2B%20CUDA-ee4c2c.svg)](https://pytorch.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-[![CI](https://github.com/YOUR_USERNAME/ProtForge/actions/workflows/ci.yml/badge.svg)](.github/workflows/ci.yml)
+[![CI](https://github.com/qqp666/ProtForge/actions/workflows/ci.yml/badge.svg)](https://github.com/qqp666/ProtForge/actions/workflows/ci.yml)
 
 [English](README.md) | [简体中文](README_zh.md)
 
@@ -12,220 +13,177 @@
 
 ## Overview
 
-Sequence-only Protein Language Models (PLMs) such as **ESM-2** capture rich evolutionary constraints, yet they lack explicit awareness of folded **3D structural microenvironments**, struggle with **non-additive combinatorial epistasis**, provide **black-box scalar scores**, and rarely support **multi-objective engineering trade-offs**.
+Sequence-only Protein Language Models (PLMs) such as **ESM-2** capture evolutionary conservation, yet they remain blind to folded **3D stereochemistry**, fail to extrapolate **non-additive combinatorial epistasis**, output **uncalibrated black-box scores**, and suffer from **out-of-distribution (OOD) surrogate exploitation** during rational protein design.
 
-**ProtForge** addresses these gaps in a unified, pip-installable open-source toolkit featuring:
+**ProtForge v2.0** introduces an end-to-end pure-PyTorch geometric deep learning and conservative offline optimization framework, bundled with a full-viewport **Three.js + Liquid-Glass 3D Neural Studio** and pretrained universal checkpoint (`checkpoints/geoepinet_v2_esm150m.pt`):
 
-1. **`GeoPLM-Fusion` + 3D Spatial Epistasis & 5-Factor Attribution**:
-   - Computes Shrake-Rupley SASA / Relative Solvent Accessibility (RSA), $C_\beta$ spatial contact graphs, local electrostatic/hydrophobic fields, and backbone $(\phi, \psi)$ secondary structure proxies directly from experimental PDB/mmCIF files or auto-fetched **AlphaFold DB** structures.
-   - Performs Z-score calibrated zero-shot fusion of **ESM-2** log-likelihood ratios and burial-modulated biophysical stability, plus an explicit radial-kernel **3D spatial epistasis** term for multi-point mutants (salt-bridge rescue, cavity compensation, and core steric clashes).
-   - Decomposes every prediction into **5 exact additive factors**: *Evolutionary (ESM-2)*, *3D Burial & Packing*, *Electrostatics & Polarity*, *Backbone & SS Strain*, and *3D Spatial Epistasis*.
-2. **`ProtForge-AL` (Uncertainty-Guided Few-Shot Active Learning)**:
-   - Fuses ESM-2 contextual embeddings, 16-dim 3D structural descriptors, and zero-shot priors into a regularized **Bootstrap PCA + Ridge Ensemble** outputting calibrated $(\hat{\mu}, \hat{\sigma})$.
-   - Supports **UCB**, **Expected Improvement (EI)**, and **Greedy** acquisition functions for wet-lab experimental batch recommendation and closed-loop simulation.
-3. **`ParetoDesigner` (NSGA-II Multi-Objective Rational Design)**:
-   - Discovers non-dominated combinatorial variants simultaneously optimizing **Evolutionary Fitness**, **3D Structural Stability + Epistasis**, **Solubility / Developability**, and **Mutation Budget ($-k$)** while strictly enforcing user-defined catalytic/interface **Protected Sites**.
-4. **Interactive 3D Workbench & CLI**:
-   - Ships with a Typer CLI (`protforge`) and a 4-tab **Streamlit + 3Dmol.js** interactive workbench for 3D hotspot coloring, 20×L mutational heatmaps, epistasis diagnostics, Pareto exploration, and active learning.
+1. **`GeoEpiNet` (SE(3)-Invariant 3D Geometric Graph Attention Network)**:
+   - Builds local right-handed $SO(3)$ residue frames $\mathbf{O}_i$ from backbone $(N, C_\alpha, C)$ coordinates, encoding **41-dim strictly SE(3)-invariant edge features** (16 $C_\alpha$ RBFs, 12 $C_\beta$ RBFs, local relative direction $\mathbf{O}_i^\top \hat{\mathbf{d}}_{ij}$, relative rotation quaternion $\mathbf{q}_{ij}$, and sinusoidal sequence separation) and **18-dim invariant node geometry**.
+   - Fuses **ESM-2 150M (`masked-marginal`)** embeddings with 3 layers of edge-conditioned multi-head **`GeoGATLayer`** message passing, a zero-shot residual-gated main effect head, and a **strictly permutation-invariant, distance-gated bilinear `EpistasisAttentionHead`**.
+   - Trained end-to-end across heterogeneous DMS assays via a **scale-invariant `CompositeRankingLoss`** (ListMLE + Pairwise Margin Ranking + Heteroscedastic Huber NLL) and a **Deep Ensemble** outputting decomposed epistemic + aleatoric uncertainty $(\hat{\mu}, \hat{\sigma})$.
+2. **Conservative Offline Model-Based Optimization (`ConservativeMBODesigner`)**:
+   - Penalizes high-uncertainty OOD regions using **Lower Confidence Bound (`LCB`: $\hat{\mu} - \lambda\hat{\sigma}$)** inside multi-objective **NSGA-II** and **Gibbs-MCMC** samplers while enforcing functional-site protection.
+3. **Physical 3D Interpretability (`GeoGAT` Attention & Integrated Gradients)**:
+   - Extracts learned 3D residue-contact attention weights directly from `GeoEpiNet` and quantifies enrichment over catalytic active-site shells and buried hydrophobic cores via Mann-Whitney U tests.
+4. **ProtForge Studio (Spatial Liquid-Glass × 3D Neural Pulse Mesh UI)**:
+   - Full-bleed **FastAPI + React + TypeScript + Three.js + Framer Motion** 3D workbench featuring live synaptic light pulses streaming along learned 3D `GeoGAT` edges, clickable residue hotspots with spring camera fly-to, animated MBO Pareto convergence comet trails, and one-click **EN / 中文** switching. Ships pre-compiled inside the Python package (`protforge app` requires **zero Node.js** for end users).
 
 ---
 
-## System Architecture
+## Architecture
 
 ```mermaid
 flowchart TB
-    subgraph Input["Data & Structure I/O"]
-        SEQ["FASTA / Mutation Strings (e.g. V39A:D40N)"]
-        PDB["Local PDB / mmCIF"]
-        AFDB["UniProt ID → AlphaFold DB REST API"]
+    subgraph Graph["1. SE(3)-Invariant 3D Protein Graph"]
+        COORD["Backbone (N, Cα, C, O, Cβ)"] --> FRAME["Local SO(3) Residue Frame O_i"]
+        FRAME --> EDGE["41-dim Invariant Edge Features\n16-RBF(Cα) · 12-RBF(Cβ) · Local Dir · Quaternion q_ij · SeqSep"]
+        COORD --> NODEG["18-dim Invariant Node Geometry\nsin/cos(φ,ψ,ω) · RSA · Contact Density · Local Cβ"]
     end
 
-    subgraph Engine["Core Scientific Engine (src/protforge/)"]
-        PLM["ESM2Scorer (8M / 35M / 150M / 650M)\nMasked/WT Marginal LLR + Disk Cache"]
-        GEO["GeometryMicroenvironment\nShrake-Rupley SASA/RSA · Cβ Graph · φ/ψ SS"]
-        FUSE["GeoPLM-Fusion + EpistasisModel\nZ-Calibrated Fusion · Spatial Kernel · 5-Factor Attribution"]
-        AL["ProtForge-AL\nBootstrap Ridge Ensemble (μ, σ) + UCB / EI"]
-        OPT["ParetoDesigner (NSGA-II)\n4 Objectives + Protected Sites"]
+    subgraph Backbone["2. Cross-Modal GeoGAT Encoder"]
+        ESM["ESM-2 150M (FP16 Masked-Marginal)\nContextual Embeddings h_i + LLR Δℓ"] --> PROJ["Cross-Modal Projection"]
+        NODEG --> PROJ
+        PROJ --> GAT["3-Layer SE(3) GeoGAT\nEdge-Conditioned Attention α_ij^(h) + Residual FFN"]
+        EDGE --> GAT
     end
 
-    subgraph App["Interfaces & Verification"]
-        CLI["Typer CLI (scan / predict / design / al-sim / benchmark / app)"]
-        WEB["Streamlit + 3Dmol.js 3D Workbench"]
-        BENCH["ProteinGym DMS Benchmark & Ablation Suite"]
+    subgraph Heads["3. Main + Neural Epistasis + Uncertainty"]
+        GAT --> MUT["Mutation Embedding u_m"]
+        MUT --> MAIN["Gated PLM Residual Main Head\nγ·Δℓ_ESM(m) + MLP_main(u_m)"]
+        MUT --> EPI["Symmetric Bilinear Epistasis Head\ng(e_ab) · MLP_epi([u_a⊙u_b || u_a+u_b || e_ab])"]
+        EDGE --> EPI
+        MAIN --> OUT["Deep Ensemble Output (μ̂, σ̂_epistemic, σ̂_aleatoric)"]
+        EPI --> OUT
     end
 
-    SEQ --> PLM
-    PDB --> GEO
-    AFDB --> GEO
-    PLM --> FUSE
-    GEO --> FUSE
-    PLM --> AL
-    GEO --> AL
-    FUSE --> OPT
-    FUSE --> CLI
-    AL --> CLI
-    OPT --> CLI
-    CLI --> WEB
-    FUSE --> BENCH
-    AL --> BENCH
+    subgraph Design["4. Conservative Offline MBO & 3D Studio"]
+        OUT --> LOSS["ListMLE + Pairwise Margin + Huber NLL"]
+        OUT --> MBO["LCB-NSGA-II / LCB-Gibbs-MCMC (μ̂ - λσ̂)"]
+        GAT --> WEB["FastAPI + Three.js Spatial Neural Pulse Studio"]
+    end
 ```
 
 ---
 
-## Benchmark & Ablation Results (Real ProteinGym DMS Assays)
+## Research Benchmarks (RTX 4060 GPU · 12 ProteinGym Assays)
 
-We evaluate ProtForge on three peer-reviewed Deep Mutational Scanning (DMS) benchmarks from **ProteinGym** paired with experimental crystal structures (**GB1** `1PGA`, **Ubiquitin** `1UBQ`, **TEM-1 $\beta$-lactamase** `1BTL`) using `esm2_35m` (`wt-marginal`) and 5-fold cross-validation (`ProtForge-AL`):
+### Experiment 1: 12-Protein Leave-One-Protein-Out (LOPO) Zero-Shot Generalization
 
-| Dataset | Variants | Metric | BLOSUM62 | 3D-Geometry Only | ESM-2 Only (35M) | GeoPLM-Fusion (Full) | ProtForge-AL (5-Fold CV) |
-| :--- | :---: | :--- | :---: | :---: | :---: | :---: | :---: |
-| **GB1 (Olson 2014, Singles)** | 1,026 | Spearman $\rho$ | 0.1972 | 0.3526 | -0.0759 | 0.0656 | **0.7802** |
-| | | NDCG@10% | 0.7995 | 0.7605 | 0.5911 | 0.6180 | **0.9197** |
-| | | AUROC | 0.6069 | 0.7028 | 0.4536 | 0.5327 | **0.9150** |
-| **GB1 (Olson 2014, Epistasis 2+)** | 2,500 | Spearman $\rho$ | 0.2447 | 0.3601 | -0.0580 | 0.0806* | **0.7715** |
-| | | NDCG@10% | 0.6045 | 0.6102 | 0.3873 | 0.4292 | **0.8601** |
-| | | AUROC | 0.6226 | 0.7048 | 0.4815 | 0.5576 | **0.8937** |
-| **Ubiquitin (Mavor 2016, Singles)** | 1,196 | Spearman $\rho$ | 0.1352 | 0.2376 | 0.3469 | **0.3547** | **0.5930** |
-| | | NDCG@10% | 0.8083 | 0.6978 | 0.7504 | **0.7916** | **0.8942** |
-| | | AUROC | 0.5923 | 0.6353 | 0.6840 | **0.6906** | **0.8006** |
-| **TEM-1 (Stiffler 2015, Singles)** | 2,500 | Spearman $\rho$ | 0.2790 | 0.3807 | 0.5139 | **0.5629** | **0.6763** |
-| | | NDCG@10% | 0.8740 | 0.7098 | 0.8351 | **0.8481** | **0.9541** |
-| | | AUROC | 0.6365 | 0.6984 | 0.7603 | **0.7881** | **0.8495** |
+Each held-out protein family is evaluated **zero-shot** by models trained strictly on the remaining 11 heterogeneous ProteinGym assays (`esm2_150m`, `masked-marginal`, 3-member `GeoEpiNet` ensemble):
 
-*\*On GB1 combinatorial variants (2+ mutations), adding the 3D spatial epistasis term (`GeoPLM-Fusion Full`, $\rho = 0.0806$) outperforms the additive fusion baseline (`No Epistasis`, $\rho = 0.0792$), while on zero-shot enzyme/protein families (`TEM-1`, `Ubiquitin`), `GeoPLM-Fusion` consistently improves over `ESM-2 Only` across Spearman $\rho$, NDCG@10%, and AUROC. Where small zero-shot PLMs underperform on short binding domains like GB1, `3D-Geometry` provides strong structural signal ($\rho = 0.3526 / 0.3601$) and joint `ProtForge-AL` lifts Spearman correlation to `0.7802`.*
+| Method | Spearman $\rho$ (Mean ± Std) | NDCG@10% | Top-10% Recall | AUROC | Paired Bootstrap $p$ vs. Full | Wilcoxon $p$ vs. Full |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| `BLOSUM62` | 0.1957 ± 0.0477 | 0.7474 | 0.1535 | 0.5925 | < 0.0001 | 0.00024 |
+| `3D-Biophysics Rules` (v0.1 baseline) | 0.3166 ± 0.0710 | 0.6641 | 0.1076 | 0.6508 | < 0.0001 | 0.00024 |
+| `GeoGNN-Only` (Ablation: No PLM) | 0.3803 ± 0.0929 | 0.7328 | 0.1311 | 0.6877 | < 0.0001 | 0.00464 |
+| `ESM-2 150M` (Zero-Shot Masked-Marginal) | 0.4235 ± 0.2070 | 0.7107 | 0.1652 | 0.6976 | 0.1045 | 0.23486 |
+| `PLM-MLP` (Ablation: No 3D Graph) | 0.4511 ± 0.0872 | **0.7723** | 0.1658 | 0.7168 | < 0.0001 | 0.00464 |
+| **`GeoEpiNet (Full)` (Proposed)** | **0.4802 ± 0.1010** | 0.7660 | **0.1724** | **0.7295** | — | — |
 
-### Closed-Loop Active Learning Efficiency (GB1 Olson 2014)
-
-Simulating 7 experimental rounds (15 initial + 12 variants/round = **99 labeled variants** out of 800, averaged across 5 random seeds):
-
-| Acquisition Strategy | Top-5% Variant Recall @ 99 Labels | Mean Top-5 Discovered Fitness | Best Discovered Fitness |
-| :--- | :---: | :---: | :---: |
-| Random Sampling | 0.100 | 1.2562 | 1.5531 |
-| ProtForge-AL (`EI`) | 0.215 | 1.4131 | **1.5838** |
-| ProtForge-AL (`UCB`) | **0.245** (**2.45× vs. Random**) | **1.4165** | 1.5528 |
-| ProtForge-AL (`Greedy`) | **0.255** | 1.4122 | 1.5336 |
+*Key finding: `GeoEpiNet (Full)` cuts cross-protein variance in half compared to raw `ESM-2 150M` (std `0.1010` vs. `0.2070`) and achieves statistically significant gains over `PLM-MLP` ($p_{\text{boot}} < 0.0001$, $p_{\text{Wilcoxon}} = 0.00464$)—delivering strong improvements on structurally constrained proteins such as `YAP1 WW` (`0.5261` vs. `0.4257`), `PABP RRM2` (`0.6111` vs. `0.5466`), and `TEM-1` (`0.6938` vs. `0.6338`).*
 
 <p align="center">
-  <img src="benchmarks/results/ablation_spearman.png" alt="Ablation Spearman Benchmark" width="49%"/>
-  <img src="benchmarks/results/active_learning_curves.png" alt="Active Learning Curves" width="49%"/>
+  <img src="benchmarks/results/lopo_bar_comparison.png" alt="12-Protein LOPO Macro Comparison" width="49%"/>
+  <img src="benchmarks/results/lopo_heatmap.png" alt="Per-Protein LOPO Spearman Heatmap" width="49%"/>
 </p>
 
 ---
 
-## Installation
+### Experiment 2: Low-Order to Combinatorial Epistasis Extrapolation
 
-Python **3.10–3.12** is recommended.
+Models are trained on single mutants plus out-of-protein assays and evaluated on **unseen combinatorial multi-mutants** (2,500 variants per target):
+
+| Dataset | ESM-2 150M (Additive) | GeoEpiNet (Additive / No EpiHead) | GeoEpiNet (Full + Bilinear EpiHead) |
+| :--- | :---: | :---: | :---: |
+| **GB1 (Olson 2014)** | -0.0128 | **0.8678** (NDCG@10% 0.9415) | 0.8640 (**NDCG@10% 0.9460**) |
+| **avGFP (Sarkisyan 2016)** | 0.1160 | **0.7683** (NDCG@10% 0.9435) | 0.6584 (NDCG@10% 0.9331) |
+| **PABP RRM2 (Melamed 2013)** | 0.5684 | 0.8095 | **0.8261** (Contact $<8\,\text{\AA}$: **0.8488**) |
+| **YAP1 WW (Araya 2012)** | 0.4598 | 0.5680 | **0.5917** (Contact $<8\,\text{\AA}$ Top-10% Recall: **0.3721**) |
+
+---
+
+### Experiment 3: Conservative Offline MBO vs. Naive Optimization (Oracle Benchmark)
+
+Following the Design-Bench protocol, surrogate ensembles observe **only variants $\le 70\text{th}$ percentile** (`GB1 max_seen = 0.090`; `avGFP max_seen = 3.627`) and select Top-30 candidates evaluated against the hidden experimental DMS Oracle:
+
+| Dataset | Method | Oracle Top-1 | Oracle Top-10 Mean | Discovery Rate ($>$ Train Max) | OOD Failure Rate |
+| :--- | :--- | :---: | :---: | :---: | :---: |
+| **GB1 (Olson 2014)** | Random Search | 0.9543 | 0.1504 | 20.0% | 60.0% |
+| | Naive Optimization ($\lambda=0$) | **1.6350** | 1.1453 | **86.7%** | **0.0%** |
+| | **Conservative LCB ($\lambda=0.5$)** | **1.6350** | **1.1487** | **86.7%** | **0.0%** |
+| **avGFP (Sarkisyan 2016)** | Random Search | 3.8037 | 3.6678 | 20.0% | 60.0% |
+| | Naive Optimization ($\lambda=0$) | **4.0080** | 3.7690 | 73.3% | **0.0%** |
+| | **Conservative LCB ($\lambda=1.0$)** | **4.0080** | **3.7707** | **76.7%** | **0.0%** |
+
+---
+
+### Experiment 4: Unsupervised 3D GeoGAT Attention Enrichment
+
+Without any active-site supervision during training, learned 3D `GeoGAT` attention concentrates significantly on **catalytic/binding shells ($<8\,\text{\AA}$)** and **buried hydrophobic cores**:
+- **TEM-1 catalytic shell (S70/K73/S130/E166)**: **2.02×** Top-20% enrichment (Mann-Whitney U $p = 8.65 \times 10^{-4}$).
+- **GB1 IgG-binding shell**: **1.33×** enrichment ($p = 0.0325$); buried core **1.51×** ($p = 7.52 \times 10^{-7}$).
+- **Buried hydrophobic cores**: $p = 1.04 \times 10^{-34}$ (PTEN), $7.02 \times 10^{-21}$ (avGFP), $7.05 \times 10^{-16}$ (TEM-1), $5.03 \times 10^{-13}$ (UBC9), $3.42 \times 10^{-7}$ (H-Ras).
+
+<p align="center">
+  <img src="benchmarks/results/epistasis_distance_ablation.png" alt="Epistasis Extrapolation" width="32%"/>
+  <img src="benchmarks/results/mbo_oracle_comparison.png" alt="Conservative MBO Oracle" width="32%"/>
+  <img src="benchmarks/results/attention_enrichment.png" alt="3D Attention Physical Enrichment" width="32%"/>
+</p>
+
+---
+
+## Installation & Quick Start
+
+Python **3.10–3.12** is recommended. End users do **not** need Node.js to launch ProtForge Studio.
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/ProtForge.git
+git clone https://github.com/qqp666/ProtForge.git
 cd ProtForge
 python -m venv .venv
 # Windows: .venv\Scripts\activate
 source .venv/bin/activate
 
-# Optional: Install CUDA-enabled PyTorch first for NVIDIA GPU acceleration (FP16)
+# Optional: Install CUDA PyTorch for NVIDIA GPU acceleration (FP16)
 pip install torch --index-url https://download.pytorch.org/whl/cu124
 
-# Install ProtForge with Streamlit 3D Workbench and dev tools
-pip install -e ".[app,dev]"
+# Install ProtForge + FastAPI Studio + Dev tools
+pip install -e ".[dev]"
 ```
 
-*(For users in China, you may set `HF_ENDPOINT=https://hf-mirror.com` when downloading ESM-2 weights or ProteinGym datasets.)*
+*(For users in China, set `HF_ENDPOINT=https://hf-mirror.com` when downloading ESM-2 weights or ProteinGym datasets.)*
 
----
-
-## Quick Start
-
-### 1. Command-Line Interface (`protforge`)
+### Launch ProtForge 3D Neural Studio
 
 ```bash
-# Auto-fetch Human Ubiquitin from AlphaFold DB and run full saturation scan
-protforge scan --uniprot P62988 --model esm2_35m --out results/ubq_scan.csv
-
-# Predict single & combinatorial variants with 3D epistasis and 5-factor attribution
-protforge predict --pdb benchmarks/data/1pga_gb1.pdb --mutations "V39A,D40N,V39A:D40N:V54A" --model esm2_35m
-
-# Multi-objective NSGA-II Pareto design with protected functional residues
-protforge design --pdb benchmarks/data/1pga_gb1.pdb --max-muts 3 --protect "27,31,43" --pop 50 --gen 25
-
-# Launch the interactive 3D Streamlit Workbench
-protforge app --port 8501
+protforge app --port 8000
 ```
 
-### 2. Python API
+Open `http://127.0.0.1:8000` in any modern WebGL browser. ProtForge Studio automatically loads `checkpoints/geoepinet_v2_esm150m.pt` when running with ESM-2 150M, or gracefully runs offline with the built-in BLOSUM62 + 3D biophysics engine.
 
-```python
-from protforge import (
-    ESM2Scorer,
-    GeoPLMFusion,
-    ParetoDesigner,
-    fetch_alphafold_structure,
-    load_structure,
-)
-
-# Load structure directly from AlphaFold DB (or pass a local .pdb/.cif path)
-pdb_path = fetch_alphafold_structure("P62988")
-structure = load_structure(pdb_path, name="Ubiquitin")
-
-# Initialize GeoPLM-Fusion (automatically uses CUDA FP16 if available)
-scorer = ESM2Scorer(model_name="esm2_35m", strategy="masked-marginal")
-fusion = GeoPLMFusion(structure, scorer)
-
-# Explain a double mutant with 5-factor attribution & 3D epistasis
-pred = fusion.predict_one("K48R:K63R", include_developability=True)
-print(f"Fused Score: {pred.total_score:+.3f}")
-print("Attribution:", pred.attribution)
-
-# Multi-objective Pareto rational design
-designer = ParetoDesigner(fusion, protected_positions=[48, 63], max_mutations=3)
-design_result = designer.run(population_size=50, generations=25)
-print(design_result.to_dataframe(pareto_only=True).head())
-```
-
-### 3. Reproducing Benchmarks & Tutorials
-
-- **Interactive Tutorials**: Open [notebooks/01_quickstart_mutation_landscape.ipynb](notebooks/01_quickstart_mutation_landscape.ipynb) and [notebooks/02_ablation_and_active_learning.ipynb](notebooks/02_ablation_and_active_learning.ipynb).
-- **Full Benchmark Suite**:
-  ```bash
-  python benchmarks/run_ablation.py --model esm2_35m --strategy wt-marginal
-  ```
-- **Mathematical Formulation**: See [docs/architecture.md](docs/architecture.md) and [docs/usage_guide.md](docs/usage_guide.md).
-
----
-
-## Repository Structure
-
-```text
-ProtForge/
-├── .github/workflows/ci.yml       # Automated ruff lint + pytest CI across Python 3.10-3.12
-├── app/streamlit_app.py           # Interactive 4-tab 3Dmol.js + Plotly Workbench
-├── benchmarks/
-│   ├── data/                      # Built-in experimental PDBs (1PGA, 1UBQ, 1BTL) & GB1 DMS sample
-│   ├── results/                   # Reproducible benchmark CSVs and 300-DPI figures
-│   ├── download_datasets.py       # ProteinGym DMS + RCSB PDB downloader & offset aligner
-│   └── run_ablation.py            # Baseline, ablation, and active learning runner
-├── docs/                          # Mathematical architecture & usage documentation
-├── notebooks/                     # End-to-end Jupyter tutorials
-├── src/protforge/
-│   ├── io/                        # FASTA/mutation parser, PDB/mmCIF loader, AlphaFold DB client
-│   ├── models/                    # ESM-2 scorer, 3D geometry, spatial epistasis, fusion, AL
-│   ├── design/                    # 4-objective evaluator & NSGA-II Pareto designer
-│   ├── eval/                      # ProteinGym metrics (Spearman, NDCG@10%, Top-K Recall, AUROC)
-│   ├── viz/                       # Plotly, Matplotlib (300 DPI), and 3Dmol.js renderers
-│   └── cli.py                     # Typer CLI entry point (`protforge`)
-└── tests/                         # Pytest suite (offline deterministic + CLI + viz coverage)
-```
-
----
-
-## Testing & Verification
+### Command-Line Interface (`protforge`)
 
 ```bash
-ruff check src tests app benchmarks
+# Auto-fetch AlphaFold DB structure and run saturation scan
+protforge scan --uniprot P62988 --model esm2_150m --out results/ubq_scan.csv
+
+# Predict combinatorial variants with 3D epistasis & 5-factor attribution
+protforge predict --pdb benchmarks/data/1pga_gb1.pdb --mutations "V39A,D40N,V39A:D40N:V54A" --model esm2_150m
+
+# Reproduce all 4 GPU benchmarks from YAML configs
+protforge eval-lopo --config configs/geoepinet_lopo_12proteins.yaml
+protforge eval-epistasis --config configs/epistasis_extrapolation.yaml
+protforge eval-mbo --config configs/conservative_mbo.yaml
+```
+
+### Verification
+
+```bash
+ruff check src tests benchmarks
 pytest -v --cov=protforge tests/
 ```
 
 ---
 
-## Citation & License
+## License & Citation
 
-Released under the [MIT License](LICENSE). If you use ProtForge in academic work, please cite it using [CITATION.cff](CITATION.cff).
+Released under the [MIT License](LICENSE). Please cite [CITATION.cff](CITATION.cff) if ProtForge contributes to your research.
