@@ -9,6 +9,10 @@
 
 [English](README.md) | [简体中文](README_zh.md)
 
+<p align="center">
+  <img src="docs/assets/studio-demo-en.gif" alt="ProtForge Studio 3D Neural Workbench Walkthrough" width="100%"/>
+</p>
+
 ---
 
 ## Overview
@@ -27,6 +31,33 @@ Sequence-only Protein Language Models (PLMs) such as **ESM-2** capture evolution
    - Extracts learned 3D residue-contact attention weights directly from `GeoEpiNet` and quantifies enrichment over catalytic active-site shells and buried hydrophobic cores via Mann-Whitney U tests.
 4. **ProtForge Studio (Spatial Liquid-Glass × 3D Neural Pulse Mesh UI)**:
    - Full-bleed **FastAPI + React + TypeScript + Three.js + Framer Motion** 3D workbench featuring live synaptic light pulses streaming along learned 3D `GeoGAT` edges, clickable residue hotspots with spring camera fly-to, animated MBO Pareto convergence comet trails, and one-click **EN / 中文** switching. Ships pre-compiled inside the Python package (`protforge app` requires **zero Node.js** for end users).
+
+---
+
+## ProtForge Studio Showcase
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/assets/studio-en-graph.png" alt="3D Neural Pulse Graph & Residue Hotspot Inspector" width="100%"/>
+      <br/><sub><b>3D Neural Pulse Graph</b>: Live GeoGAT attention pulses, residue hotspot inspector, and 20-AA saturation spectrum.</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/assets/studio-en-epistasis.png" alt="Combinatorial Variant & 3D Epistasis Attribution" width="100%"/>
+      <br/><sub><b>3D Epistasis & Attribution</b>: Multi-mutant prediction with 5-factor mechanistic attribution and spatial coupling pairs.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/assets/studio-en-mbo.png" alt="Conservative Offline MBO Pareto Frontier" width="100%"/>
+      <br/><sub><b>Conservative MBO Stream</b>: LCB-penalized NSGA-II Pareto frontier trajectory and uncertainty-screened candidates.</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/assets/studio-en-benchmarks.png" alt="12-Protein ProteinGym LOPO & Oracle Benchmarks" width="100%"/>
+      <br/><sub><b>Research Benchmarks</b>: Built-in 12-protein LOPO zero-shot summary and Conservative Offline MBO Oracle tables.</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -164,7 +195,7 @@ Open `http://127.0.0.1:8000` in any modern WebGL browser. ProtForge Studio autom
 
 ```bash
 # Auto-fetch AlphaFold DB structure and run saturation scan
-protforge scan --uniprot P62988 --model esm2_150m --out results/ubq_scan.csv
+protforge scan --uniprot P62987 --model esm2_150m --out results/ubq_scan.csv
 
 # Predict combinatorial variants with 3D epistasis & 5-factor attribution
 protforge predict --pdb benchmarks/data/1pga_gb1.pdb --mutations "V39A,D40N,V39A:D40N:V54A" --model esm2_150m

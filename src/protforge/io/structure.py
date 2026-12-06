@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import math
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -227,6 +228,9 @@ def fetch_alphafold_structure(
 ) -> Path:
     """Fetch the latest AlphaFold DB PDB model dynamically via EBI REST API and cache locally."""
     uid = uniprot_id.strip().upper()
+    if not uid or not re.fullmatch(r"[A-Z0-9_-]+", uid):
+        raise ValueError(f"Invalid UniProt ID '{uniprot_id}'.")
+
     base_dir = (cache_dir or default_cache_root()) / "structures"
     base_dir.mkdir(parents=True, exist_ok=True)
     cached_pdb = base_dir / f"AF_{uid}.pdb"
@@ -234,7 +238,15 @@ def fetch_alphafold_structure(
         return cached_pdb
 
     api_url = ALPHAFOLD_API_TEMPLATE.format(uniprot_id=uid)
-    resp = requests.get(api_url, timeout=timeout)
+    try:
+        resp = requests.get(api_url, timeout=timeout)
+    except requests.RequestException as exc:
+        raise RuntimeError(f"Failed to contact AlphaFold DB for '{uid}': {exc}") from exc
+
+    if resp.status_code == 404:
+        raise RuntimeError(
+            f"AlphaFold DB has no structure for UniProt ID '{uid}' (HTTP 404). Check that the accession is active."
+        )
     if resp.status_code != 200:
         raise RuntimeError(
             f"AlphaFold DB API request failed for '{uid}' (HTTP {resp.status_code})."
@@ -244,7 +256,11 @@ def fetch_alphafold_structure(
         raise RuntimeError(f"No PDB model URL returned by AlphaFold DB for '{uid}'.")
 
     pdb_url = entries[0]["pdbUrl"]
-    pdb_resp = requests.get(pdb_url, timeout=timeout)
+    try:
+        pdb_resp = requests.get(pdb_url, timeout=timeout)
+    except requests.RequestException as exc:
+        raise RuntimeError(f"Failed to contact AlphaFold DB for '{uid}': {exc}") from exc
+
     if pdb_resp.status_code != 200:
         raise RuntimeError(f"Failed to download AlphaFold PDB from {pdb_url}.")
 

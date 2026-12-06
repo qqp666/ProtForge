@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 
-from protforge.web.api import create_app
+from protforge.web.api import AnalyzeRequest, create_app
 
 
 def test_fastapi_health_analyze_predict_mbo_and_benchmarks(mini_pdb_text: str) -> None:
@@ -59,3 +60,59 @@ def test_fastapi_health_analyze_predict_mbo_and_benchmarks(mini_pdb_text: str) -
     r_bench = client.get("/api/benchmarks")
     assert r_bench.status_code == 200
     assert "lopo_summary" in r_bench.json()
+
+
+def test_analyze_uniprot_and_pdb_error_handling(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert AnalyzeRequest().uniprot_id == "P62987"
+
+    app = create_app()
+    client = TestClient(app)
+
+    def raise_not_found(uniprot_id: str, cache_dir: object = None) -> object:
+        raise RuntimeError(
+            f"AlphaFold DB has no structure for UniProt ID '{uniprot_id}' (HTTP 404). Check that the accession is active."
+        )
+
+    monkeypatch.setattr("protforge.web.api.fetch_alphafold_structure", raise_not_found)
+    r_404 = client.post(
+        "/api/analyze",
+        json={"source": "uniprot", "uniprot_id": "P62988", "model_mode": "blosum"},
+    )
+    assert r_404.status_code == 404
+    assert "P62988" in r_404.json()["detail"]
+
+    def raise_network_error(uniprot_id: str, cache_dir: object = None) -> object:
+        raise RuntimeError(f"Failed to contact AlphaFold DB for '{uniprot_id}': connection timed out")
+
+    monkeypatch.setattr("protforge.web.api.fetch_alphafold_structure", raise_network_error)
+    r_502 = client.post(
+        "/api/analyze",
+        json={"source": "uniprot", "uniprot_id": "P62987", "model_mode": "blosum"},
+    )
+    assert r_502.status_code == 502
+    assert "AlphaFold DB" in r_502.json()["detail"]
+
+    r_empty = client.post(
+        "/api/analyze",
+        json={"source": "uniprot", "uniprot_id": "   ", "model_mode": "blosum"},
+    )
+    assert r_empty.status_code == 400
+    assert "detail" in r_empty.json()
+
+    def raise_invalid_id(uniprot_id: str, cache_dir: object = None) -> object:
+        raise ValueError(f"Invalid UniProt ID '{uniprot_id}'.")
+
+    monkeypatch.setattr("protforge.web.api.fetch_alphafold_structure", raise_invalid_id)
+    r_bad_id = client.post(
+        "/api/analyze",
+        json={"source": "uniprot", "uniprot_id": "../bad", "model_mode": "blosum"},
+    )
+    assert r_bad_id.status_code == 400
+    assert "Invalid UniProt ID" in r_bad_id.json()["detail"]
+
+    r_bad_pdb = client.post(
+        "/api/analyze",
+        json={"source": "pdb_text", "pdb_text": "NOT A PDB", "model_mode": "blosum"},
+    )
+    assert r_bad_pdb.status_code == 400
+    assert "Invalid PDB structure" in r_bad_pdb.json()["detail"]

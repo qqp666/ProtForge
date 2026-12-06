@@ -34,7 +34,7 @@ export default function App() {
     Array<{ id: string; label: string; suggested_protected: number[] }>
   >([]);
   const [selectedProteinId, setSelectedProteinId] = useState("gb1");
-  const [uniprotInput, setUniprotInput] = useState("P62988");
+  const [uniprotInput, setUniprotInput] = useState("P62987");
 
   const [analysis, setAnalysis] = useState<AnalyzeResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -305,13 +305,13 @@ export default function App() {
               <input
                 value={uniprotInput}
                 onChange={(e) => setUniprotInput(e.target.value.toUpperCase())}
-                placeholder="P62988"
+                placeholder="P62987"
                 className="w-16 bg-transparent font-mono text-[11px] text-cyan-200 focus:outline-none"
               />
               <button
                 type="button"
                 onClick={() =>
-                  analyzeTarget({ source: "uniprot", uniprot_id: uniprotInput, model_mode: "auto" })
+                  analyzeTarget({ source: "uniprot", uniprot_id: uniprotInput.trim(), model_mode: "auto" })
                 }
                 className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] text-slate-200 hover:bg-cyan-500/30"
               >

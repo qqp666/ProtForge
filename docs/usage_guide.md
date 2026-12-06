@@ -20,9 +20,9 @@ pip install -e ".[dev]"
 
 To keep all HuggingFace, PyTorch, and ProtForge caches inside the repository directory (e.g., on Windows D drive):
 ```powershell
-$env:HF_HOME = "d:\Antigravity\生物信息\.cache\huggingface"
-$env:TORCH_HOME = "d:\Antigravity\生物信息\.cache\torch"
-$env:PROTFORGE_CACHE_DIR = "d:\Antigravity\生物信息\.cache\protforge"
+$env:HF_HOME = "$PWD\.cache\huggingface"
+$env:TORCH_HOME = "$PWD\.cache\torch"
+$env:PROTFORGE_CACHE_DIR = "$PWD\.cache\protforge"
 $env:HF_ENDPOINT = "https://hf-mirror.com"
 ```
 
@@ -48,7 +48,7 @@ Open `http://127.0.0.1:8000`. Features include:
 protforge predict --pdb benchmarks/data/1pga_gb1.pdb --mutations "V39A,D40N,V39A:D40N:V54A" --model esm2_150m
 
 # Full saturation scan with AlphaFold DB auto-fetch
-protforge scan --uniprot P62988 --model esm2_150m --out results/ubq_scan.csv
+protforge scan --uniprot P62987 --model esm2_150m --out results/ubq_scan.csv
 
 # Reproduce all 4 GPU benchmarks from configs/
 python -u benchmarks/download_proteingym12.py --model esm2_150m --strategy masked-marginal

@@ -9,6 +9,10 @@
 
 [English](README.md) | [简体中文](README_zh.md)
 
+<p align="center">
+  <img src="docs/assets/studio-demo-zh.gif" alt="ProtForge Studio 3D 神经工作台实机演示" width="100%"/>
+</p>
+
 ---
 
 ## 项目简介与核心科研创新
@@ -27,6 +31,33 @@
    - 直接提取训练后 `GeoGAT` 学到的 3D 空间边注意力权重与 Integrated Gradients，通过 Mann-Whitney U 检验定量验证其向催化中心与疏水核心的物理自发聚焦能力。
 4. **ProtForge Studio（全屏液态玻璃 × 3D 神经脉冲网格工作台）**：
    - 基于 **FastAPI + React + TypeScript + Three.js + Framer Motion** 打造，支持高注意力边实时神经脉冲流光、点击残基同心涟漪与镜头弹簧聚焦、MBO 帕累托粒子轨迹动画及右上角一键 **中 / 英双语切换**。编译后的静态页面已直接内置在包内，用户执行 `protforge app` 即可启动，**无需安装 Node.js**。
+
+---
+
+## ProtForge Studio 3D 工作台实机展示
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/assets/studio-zh-graph.png" alt="3D 脉冲图与残基热点诊断" width="100%"/>
+      <br/><sub><b>3D 脉冲图</b>：GeoGAT 空间注意力流光、残基热点诊断与 20 种氨基酸替换谱。</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/assets/studio-zh-epistasis.png" alt="组合突变与 3D 空间上位性分析" width="100%"/>
+      <br/><sub><b>空间上位性</b>：组合突变预测、5 维物理与进化归因及空间耦合残基对分析。</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/assets/studio-zh-mbo.png" alt="保守离线 MBO 帕累托前沿" width="100%"/>
+      <br/><sub><b>保守 MBO 流</b>：LCB 悲观惩罚 NSGA-II 帕累托进化轨迹与 OOD 风险分级候选列表。</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/assets/studio-zh-benchmarks.png" alt="12 蛋白 LOPO 与 Oracle 基准" width="100%"/>
+      <br/><sub><b>科研基准</b>：内置 12 蛋白 LOPO 零样本泛化汇总与保守离线 MBO Oracle 实测对比。</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 

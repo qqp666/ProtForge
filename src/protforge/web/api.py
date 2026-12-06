@@ -58,7 +58,7 @@ class CachedProteinContext:
 class AnalyzeRequest(BaseModel):
     source: Literal["builtin", "uniprot", "pdb_text"] = "builtin"
     protein_id: str = "gb1"
-    uniprot_id: str = "P62988"
+    uniprot_id: str = "P62987"
     pdb_text: str | None = None
     model_mode: Literal["auto", "geoepinet", "blosum"] = "auto"
 
@@ -135,7 +135,8 @@ def _discover_builtin_proteins() -> list[dict[str, object]]:
 
 
 def _analyze_structure(state: _EngineState, req: AnalyzeRequest) -> CachedProteinContext:
-    cache_key = f"{req.source}|{req.protein_id}|{req.uniprot_id}|{req.model_mode}|{hash(req.pdb_text or '')}"
+    norm_uniprot = req.uniprot_id.strip().upper()
+    cache_key = f"{req.source}|{req.protein_id}|{norm_uniprot}|{req.model_mode}|{hash(req.pdb_text or '')}"
     if cache_key in state.contexts:
         return state.contexts[cache_key]
 
@@ -150,12 +151,29 @@ def _analyze_structure(state: _EngineState, req: AnalyzeRequest) -> CachedProtei
             pdb_path = Path(catalog[req.protein_id])
         structure = load_structure(pdb_path, name=req.protein_id.upper())
     elif req.source == "uniprot":
-        pdb_path = fetch_alphafold_structure(req.uniprot_id, cache_dir=state.cache_root)
-        structure = load_structure(pdb_path, name=req.uniprot_id.upper())
+        if not norm_uniprot:
+            raise HTTPException(status_code=400, detail="UniProt ID cannot be empty.")
+        try:
+            pdb_path = fetch_alphafold_structure(norm_uniprot, cache_dir=state.cache_root)
+            structure = load_structure(pdb_path, name=norm_uniprot)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except StopIteration as exc:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Failed to parse structure for '{norm_uniprot}': no model found.",
+            ) from exc
+        except RuntimeError as exc:
+            msg = str(exc)
+            status = 404 if ("HTTP 404" in msg or "No PDB model" in msg) else 502
+            raise HTTPException(status_code=status, detail=msg) from exc
     else:
         if not req.pdb_text or not req.pdb_text.strip():
             raise HTTPException(status_code=400, detail="Empty PDB text provided.")
-        structure = load_structure(req.pdb_text, name="Uploaded PDB")
+        try:
+            structure = load_structure(req.pdb_text, name="Uploaded PDB")
+        except (ValueError, StopIteration) as exc:
+            raise HTTPException(status_code=400, detail=f"Invalid PDB structure: {exc}") from exc
 
     scorer, engine_label = state.get_scorer(req.model_mode)
     graph = build_protein_graph(structure, k_neighbors=16)
@@ -536,7 +554,8 @@ def create_app() -> FastAPI:
         }
         for key, path in files.items():
             if path.exists():
-                payload[key] = pd.read_csv(path).fillna("").to_dict(orient="records")
+                df = pd.read_csv(path)
+                payload[key] = df.astype(object).where(pd.notna(df), "").to_dict(orient="records")
             else:
                 payload[key] = []
         return payload
