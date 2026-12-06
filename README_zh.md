@@ -9,9 +9,9 @@
 
 [English](README.md) | [简体中文](README_zh.md)
 
-<p align="center">
-  <img src="docs/assets/studio-demo-zh.gif" alt="ProtForge Studio 3D 神经工作台实机演示" width="100%"/>
-</p>
+### 40 秒项目演示视频
+
+https://github.com/user-attachments/assets/238092ab-2b90-4d4b-9fab-db8fbd7aed97
 
 ---
 
@@ -22,11 +22,11 @@
 为此，**ProtForge v2.0** 提出并完整实现了纯 PyTorch 端到端几何深度学习与保守离线优化框架，随仓库提供预训练通用权重（`checkpoints/geoepinet_v2_esm150m.pt`）以及全屏 **Three.js + 液态玻璃 3D 神经工作台**：
 
 1. **`GeoEpiNet`（SE(3) 不变 3D 几何图注意力与神经上位性网络）**：
-   - 从骨干坐标 $(N, C_\alpha, C)$ 为每个残基构造右手局部正交标架 $\mathbf{O}_i \in SO(3)$，在 $k$-NN 空间图边上编码 **41 维严格 SE(3) 平移旋转不变边特征**（16 维 $C_\alpha$ RBF 距离、12 维 $C_\beta$ RBF 距离、局部相对方向 $\mathbf{O}_i^\top \hat{\mathbf{d}}_{ij}$、相对旋转四元数 $\mathbf{q}_{ij}$ 与正弦序列距离）和 **18 维不变节点几何**。
+   - 从骨干坐标 (N, C<sub>α</sub>, C) 为每个残基构造右手局部正交标架 O<sub>i</sub> ∈ SO(3)，在 k-NN 空间图边上编码 **41 维严格 SE(3) 平移旋转不变边特征**（16 维 C<sub>α</sub> RBF 距离、12 维 C<sub>β</sub> RBF 距离、局部相对方向 O<sub>i</sub><sup>T</sup> d̂<sub>ij</sub>、相对旋转四元数 q<sub>ij</sub> 与正弦序列距离）和 **18 维不变节点几何**。
    - 融合 **ESM-2 150M (`masked-marginal`)** 隐状态与 3 层边条件多头 **`GeoGATLayer`**，通过门控零样本残差主效应头与**严格置换不变、零初始化的双线性神经上位性头 `EpistasisAttentionHead`** 协同建模单点与高阶相互作用。
-   - 针对异源 DMS 实验物理量纲不可通约的问题，提出尺度不变 **`CompositeRankingLoss`**（ListMLE 列表排序 + Pairwise Margin + 异方差 Huber NLL），并通过 **Deep Ensemble** 输出认知/偶然不确定性分解 $(\hat{\mu}, \hat{\sigma})$。
+   - 针对异源 DMS 实验物理量纲不可通约的问题，提出尺度不变 **`CompositeRankingLoss`**（ListMLE 列表排序 + Pairwise Margin + 异方差 Huber NLL），并通过 **Deep Ensemble** 输出认知/偶然不确定性分解 (μ̂, σ̂)。
 2. **保守离线模型优化（`ConservativeMBODesigner`）**：
-   - 在多目标 NSGA-II 与 Gibbs-MCMC 采样器中引入不确定性悲观惩罚 **LCB（$\hat{\mu} - \lambda\hat{\sigma}$）**，在保护用户指定催化/结合位点的同时抑制高风险外推幻觉。
+   - 在多目标 NSGA-II 与 Gibbs-MCMC 采样器中引入不确定性悲观惩罚 **LCB（μ̂ − λσ̂）**，在保护用户指定催化/结合位点的同时抑制高风险外推幻觉。
 3. **无监督 3D 注意力与梯度物理可解释性**：
    - 直接提取训练后 `GeoGAT` 学到的 3D 空间边注意力权重与 Integrated Gradients，通过 Mann-Whitney U 检验定量验证其向催化中心与疏水核心的物理自发聚焦能力。
 4. **ProtForge Studio（全屏液态玻璃 × 3D 神经脉冲网格工作台）**：
@@ -35,6 +35,10 @@
 ---
 
 ## ProtForge Studio 3D 工作台实机展示
+
+<p align="center">
+  <img src="docs/assets/studio-demo-zh.gif" alt="ProtForge Studio 3D 神经工作台实机演示" width="100%"/>
+</p>
 
 <table>
   <tr>
@@ -100,9 +104,9 @@ flowchart TB
 
 ### 实验 1：12 蛋白严格留一法跨蛋白零样本泛化（LOPO）
 
-测试第 $i$ 个蛋白时模型仅在其余 11 个完全异源蛋白上训练（`esm2_150m`, `masked-marginal`，3 成员集成）：
+测试第 i 个蛋白时模型仅在其余 11 个完全异源蛋白上训练（`esm2_150m`, `masked-marginal`，3 成员集成）：
 
-| 方法 | Spearman $\rho$ (均值 ± 标准差) | NDCG@10% | Top-10% Recall | AUROC | Paired Bootstrap $p$ | Wilcoxon $p$ |
+| 方法 | Spearman ρ (均值 ± 标准差) | NDCG@10% | Top-10% Recall | AUROC | Paired Bootstrap p | Wilcoxon p |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | `BLOSUM62` | 0.1957 ± 0.0477 | 0.7474 | 0.1535 | 0.5925 | < 0.0001 | 0.00024 |
 | `3D-Biophysics Rules`（v0.1 人工规则基线） | 0.3166 ± 0.0710 | 0.6641 | 0.1076 | 0.6508 | < 0.0001 | 0.00024 |
@@ -111,7 +115,7 @@ flowchart TB
 | `PLM-MLP`（消融：去除 3D 图编码） | 0.4511 ± 0.0872 | **0.7723** | 0.1658 | 0.7168 | < 0.0001 | 0.00464 |
 | **`GeoEpiNet (Full)`（本文完整模型）** | **0.4802 ± 0.1010** | 0.7660 | **0.1724** | **0.7295** | — | — |
 
-*核心结论：`GeoEpiNet` 将跨蛋白泛化波动标准差降低了一半（`0.1010` vs `0.2070`），并在统计学上显著超越去图消融 `PLM-MLP`（$p_{\text{boot}} < 0.0001$，$p_{\text{Wilcoxon}} = 0.00464$）；在结构主导蛋白上增益尤为显著：`YAP1 WW`（`0.5261` vs `0.4257`）、`PABP RRM2`（`0.6111` vs `0.5466`）、`TEM-1`（`0.6938` vs `0.6338`）。*
+*核心结论：`GeoEpiNet` 将跨蛋白泛化波动标准差降低了一半（`0.1010` vs `0.2070`），并在统计学上显著超越去图消融 `PLM-MLP`（p<sub>boot</sub> < 0.0001，p<sub>Wilcoxon</sub> = 0.00464）；在结构主导蛋白上增益尤为显著：`YAP1 WW`（`0.5261` vs `0.4257`）、`PABP RRM2`（`0.6111` vs `0.5466`）、`TEM-1`（`0.6938` vs `0.6338`）。*
 
 <p align="center">
   <img src="benchmarks/results/lopo_bar_comparison.png" alt="12蛋白 LOPO 跨蛋白对比" width="49%"/>
@@ -128,32 +132,32 @@ flowchart TB
 | :--- | :---: | :---: | :---: |
 | **GB1 (Olson 2014)** | -0.0128 | **0.8678** (NDCG@10% 0.9415) | 0.8640 (**NDCG@10% 0.9460**) |
 | **avGFP (Sarkisyan 2016)** | 0.1160 | **0.7683** (NDCG@10% 0.9435) | 0.6584 (NDCG@10% 0.9331) |
-| **PABP RRM2 (Melamed 2013)** | 0.5684 | 0.8095 | **0.8261** (空间接触 $<8\,\text{\AA}$: **0.8488**) |
+| **PABP RRM2 (Melamed 2013)** | 0.5684 | 0.8095 | **0.8261** (空间接触 < 8 Å: **0.8488**) |
 | **YAP1 WW (Araya 2012)** | 0.4598 | 0.5680 | **0.5917** (接触对 Top-10% 召回: **0.3721**) |
 
 ---
 
 ### 实验 3：保守离线模型优化（Conservative Offline MBO）Oracle 评测
 
-参照 Design-Bench 协议，代理集成模型**仅能看到 $\le 70\%$ 分位数**的中低适应度变体（`GB1 max_seen = 0.090`，`avGFP max_seen = 3.627`），并在隐藏的真实 DMS 全景观 Oracle 上评测 Top-30 生成结果：
+参照 Design-Bench 协议，代理集成模型**仅能看到 ≤ 70% 分位数**的中低适应度变体（`GB1 max_seen = 0.090`，`avGFP max_seen = 3.627`），并在隐藏的真实 DMS 全景观 Oracle 上评测 Top-30 生成结果：
 
 | 数据集 | 优化策略 | Oracle Top-1 | Oracle Top-10 均值 | 超越训练集发现率 | OOD 失败率 |
 | :--- | :--- | :---: | :---: | :---: | :---: |
 | **GB1 (Olson 2014)** | 随机采样 | 0.9543 | 0.1504 | 20.0% | 60.0% |
-| | 朴素优化 ($\lambda=0$) | **1.6350** | 1.1453 | **86.7%** | **0.0%** |
-| | **保守 LCB ($\lambda=0.5$)** | **1.6350** | **1.1487** | **86.7%** | **0.0%** |
+| | 朴素优化 (λ = 0) | **1.6350** | 1.1453 | **86.7%** | **0.0%** |
+| | **保守 LCB (λ = 0.5)** | **1.6350** | **1.1487** | **86.7%** | **0.0%** |
 | **avGFP (Sarkisyan 2016)** | 随机采样 | 3.8037 | 3.6678 | 20.0% | 60.0% |
-| | 朴素优化 ($\lambda=0$) | **4.0080** | 3.7690 | 73.3% | **0.0%** |
-| | **保守 LCB ($\lambda=1.0$)** | **4.0080** | **3.7707** | **76.7%** | **0.0%** |
+| | 朴素优化 (λ = 0) | **4.0080** | 3.7690 | 73.3% | **0.0%** |
+| | **保守 LCB (λ = 1.0)** | **4.0080** | **3.7707** | **76.7%** | **0.0%** |
 
 ---
 
 ### 实验 4：无监督 3D GeoGAT 注意力物理富集验证
 
-训练过程未输入任何活性位点标签，模型自发将高注意力聚焦至**功能催化微环境（$<8\,\text{\AA}$）**与**疏水折叠核心**：
-- **TEM-1 催化中心邻域（S70/K73/S130/E166）**：Top-20% 注意力富集 **2.02 倍**（Mann-Whitney U $p = 8.65 \times 10^{-4}$）。
-- **GB1 IgG 结合界面**：**1.33 倍**富集（$p = 0.0325$）；疏水核心 **1.51 倍**（$p = 7.52 \times 10^{-7}$）。
-- **疏水折叠核心跨蛋白检验**：PTEN ($p = 1.04 \times 10^{-34}$)、avGFP ($p = 7.02 \times 10^{-21}$)、TEM-1 ($p = 7.05 \times 10^{-16}$)、UBC9 ($p = 5.03 \times 10^{-13}$)、H-Ras ($p = 3.42 \times 10^{-7}$)。
+训练过程未输入任何活性位点标签，模型自发将高注意力聚焦至**功能催化微环境（< 8 Å）**与**疏水折叠核心**：
+- **TEM-1 催化中心邻域（S70/K73/S130/E166）**：Top-20% 注意力富集 **2.02 倍**（Mann-Whitney U p = 8.65 × 10<sup>-4</sup>）。
+- **GB1 IgG 结合界面**：**1.33 倍**富集（p = 0.0325）；疏水核心 **1.51 倍**（p = 7.52 × 10<sup>-7</sup>）。
+- **疏水折叠核心跨蛋白检验**：PTEN (p = 1.04 × 10<sup>-34</sup>)、avGFP (p = 7.02 × 10<sup>-21</sup>)、TEM-1 (p = 7.05 × 10<sup>-16</sup>)、UBC9 (p = 5.03 × 10<sup>-13</sup>)、H-Ras (p = 3.42 × 10<sup>-7</sup>)。
 
 <p align="center">
   <img src="benchmarks/results/epistasis_distance_ablation.png" alt="上位性外推实验" width="32%"/>

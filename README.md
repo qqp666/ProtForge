@@ -22,11 +22,11 @@ Sequence-only Protein Language Models (PLMs) such as **ESM-2** capture evolution
 **ProtForge v2.0** introduces an end-to-end pure-PyTorch geometric deep learning and conservative offline optimization framework, bundled with a full-viewport **Three.js + Liquid-Glass 3D Neural Studio** and pretrained universal checkpoint (`checkpoints/geoepinet_v2_esm150m.pt`):
 
 1. **`GeoEpiNet` (SE(3)-Invariant 3D Geometric Graph Attention Network)**:
-   - Builds local right-handed $SO(3)$ residue frames $\mathbf{O}_i$ from backbone $(N, C_\alpha, C)$ coordinates, encoding **41-dim strictly SE(3)-invariant edge features** (16 $C_\alpha$ RBFs, 12 $C_\beta$ RBFs, local relative direction $\mathbf{O}_i^\top \hat{\mathbf{d}}_{ij}$, relative rotation quaternion $\mathbf{q}_{ij}$, and sinusoidal sequence separation) and **18-dim invariant node geometry**.
+   - Builds local right-handed SO(3) residue frames O<sub>i</sub> from backbone (N, C<sub>α</sub>, C) coordinates, encoding **41-dim strictly SE(3)-invariant edge features** (16 C<sub>α</sub> RBFs, 12 C<sub>β</sub> RBFs, local relative direction O<sub>i</sub><sup>T</sup> d̂<sub>ij</sub>, relative rotation quaternion q<sub>ij</sub>, and sinusoidal sequence separation) and **18-dim invariant node geometry**.
    - Fuses **ESM-2 150M (`masked-marginal`)** embeddings with 3 layers of edge-conditioned multi-head **`GeoGATLayer`** message passing, a zero-shot residual-gated main effect head, and a **strictly permutation-invariant, distance-gated bilinear `EpistasisAttentionHead`**.
-   - Trained end-to-end across heterogeneous DMS assays via a **scale-invariant `CompositeRankingLoss`** (ListMLE + Pairwise Margin Ranking + Heteroscedastic Huber NLL) and a **Deep Ensemble** outputting decomposed epistemic + aleatoric uncertainty $(\hat{\mu}, \hat{\sigma})$.
+   - Trained end-to-end across heterogeneous DMS assays via a **scale-invariant `CompositeRankingLoss`** (ListMLE + Pairwise Margin Ranking + Heteroscedastic Huber NLL) and a **Deep Ensemble** outputting decomposed epistemic + aleatoric uncertainty (μ̂, σ̂).
 2. **Conservative Offline Model-Based Optimization (`ConservativeMBODesigner`)**:
-   - Penalizes high-uncertainty OOD regions using **Lower Confidence Bound (`LCB`: $\hat{\mu} - \lambda\hat{\sigma}$)** inside multi-objective **NSGA-II** and **Gibbs-MCMC** samplers while enforcing functional-site protection.
+   - Penalizes high-uncertainty OOD regions using **Lower Confidence Bound (`LCB`: μ̂ − λσ̂)** inside multi-objective **NSGA-II** and **Gibbs-MCMC** samplers while enforcing functional-site protection.
 3. **Physical 3D Interpretability (`GeoGAT` Attention & Integrated Gradients)**:
    - Extracts learned 3D residue-contact attention weights directly from `GeoEpiNet` and quantifies enrichment over catalytic active-site shells and buried hydrophobic cores via Mann-Whitney U tests.
 4. **ProtForge Studio (Spatial Liquid-Glass × 3D Neural Pulse Mesh UI)**:
@@ -35,6 +35,10 @@ Sequence-only Protein Language Models (PLMs) such as **ESM-2** capture evolution
 ---
 
 ## ProtForge Studio Showcase
+
+### 40s Walkthrough Video (Chinese Subtitles)
+
+https://github.com/user-attachments/assets/238092ab-2b90-4d4b-9fab-db8fbd7aed97
 
 <table>
   <tr>
@@ -102,7 +106,7 @@ flowchart TB
 
 Each held-out protein family is evaluated **zero-shot** by models trained strictly on the remaining 11 heterogeneous ProteinGym assays (`esm2_150m`, `masked-marginal`, 3-member `GeoEpiNet` ensemble):
 
-| Method | Spearman $\rho$ (Mean ± Std) | NDCG@10% | Top-10% Recall | AUROC | Paired Bootstrap $p$ vs. Full | Wilcoxon $p$ vs. Full |
+| Method | Spearman ρ (Mean ± Std) | NDCG@10% | Top-10% Recall | AUROC | Paired Bootstrap p vs. Full | Wilcoxon p vs. Full |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | `BLOSUM62` | 0.1957 ± 0.0477 | 0.7474 | 0.1535 | 0.5925 | < 0.0001 | 0.00024 |
 | `3D-Biophysics Rules` (v0.1 baseline) | 0.3166 ± 0.0710 | 0.6641 | 0.1076 | 0.6508 | < 0.0001 | 0.00024 |
@@ -111,7 +115,7 @@ Each held-out protein family is evaluated **zero-shot** by models trained strict
 | `PLM-MLP` (Ablation: No 3D Graph) | 0.4511 ± 0.0872 | **0.7723** | 0.1658 | 0.7168 | < 0.0001 | 0.00464 |
 | **`GeoEpiNet (Full)` (Proposed)** | **0.4802 ± 0.1010** | 0.7660 | **0.1724** | **0.7295** | — | — |
 
-*Key finding: `GeoEpiNet (Full)` cuts cross-protein variance in half compared to raw `ESM-2 150M` (std `0.1010` vs. `0.2070`) and achieves statistically significant gains over `PLM-MLP` ($p_{\text{boot}} < 0.0001$, $p_{\text{Wilcoxon}} = 0.00464$)—delivering strong improvements on structurally constrained proteins such as `YAP1 WW` (`0.5261` vs. `0.4257`), `PABP RRM2` (`0.6111` vs. `0.5466`), and `TEM-1` (`0.6938` vs. `0.6338`).*
+*Key finding: `GeoEpiNet (Full)` cuts cross-protein variance in half compared to raw `ESM-2 150M` (std `0.1010` vs. `0.2070`) and achieves statistically significant gains over `PLM-MLP` (p<sub>boot</sub> < 0.0001, p<sub>Wilcoxon</sub> = 0.00464)—delivering strong improvements on structurally constrained proteins such as `YAP1 WW` (`0.5261` vs. `0.4257`), `PABP RRM2` (`0.6111` vs. `0.5466`), and `TEM-1` (`0.6938` vs. `0.6338`).*
 
 <p align="center">
   <img src="benchmarks/results/lopo_bar_comparison.png" alt="12-Protein LOPO Macro Comparison" width="49%"/>
@@ -128,32 +132,32 @@ Models are trained on single mutants plus out-of-protein assays and evaluated on
 | :--- | :---: | :---: | :---: |
 | **GB1 (Olson 2014)** | -0.0128 | **0.8678** (NDCG@10% 0.9415) | 0.8640 (**NDCG@10% 0.9460**) |
 | **avGFP (Sarkisyan 2016)** | 0.1160 | **0.7683** (NDCG@10% 0.9435) | 0.6584 (NDCG@10% 0.9331) |
-| **PABP RRM2 (Melamed 2013)** | 0.5684 | 0.8095 | **0.8261** (Contact $<8\,\text{\AA}$: **0.8488**) |
-| **YAP1 WW (Araya 2012)** | 0.4598 | 0.5680 | **0.5917** (Contact $<8\,\text{\AA}$ Top-10% Recall: **0.3721**) |
+| **PABP RRM2 (Melamed 2013)** | 0.5684 | 0.8095 | **0.8261** (Contact < 8 Å: **0.8488**) |
+| **YAP1 WW (Araya 2012)** | 0.4598 | 0.5680 | **0.5917** (Contact < 8 Å Top-10% Recall: **0.3721**) |
 
 ---
 
 ### Experiment 3: Conservative Offline MBO vs. Naive Optimization (Oracle Benchmark)
 
-Following the Design-Bench protocol, surrogate ensembles observe **only variants $\le 70\text{th}$ percentile** (`GB1 max_seen = 0.090`; `avGFP max_seen = 3.627`) and select Top-30 candidates evaluated against the hidden experimental DMS Oracle:
+Following the Design-Bench protocol, surrogate ensembles observe **only variants ≤ 70th percentile** (`GB1 max_seen = 0.090`; `avGFP max_seen = 3.627`) and select Top-30 candidates evaluated against the hidden experimental DMS Oracle:
 
-| Dataset | Method | Oracle Top-1 | Oracle Top-10 Mean | Discovery Rate ($>$ Train Max) | OOD Failure Rate |
+| Dataset | Method | Oracle Top-1 | Oracle Top-10 Mean | Discovery Rate (> Train Max) | OOD Failure Rate |
 | :--- | :--- | :---: | :---: | :---: | :---: |
 | **GB1 (Olson 2014)** | Random Search | 0.9543 | 0.1504 | 20.0% | 60.0% |
-| | Naive Optimization ($\lambda=0$) | **1.6350** | 1.1453 | **86.7%** | **0.0%** |
-| | **Conservative LCB ($\lambda=0.5$)** | **1.6350** | **1.1487** | **86.7%** | **0.0%** |
+| | Naive Optimization (λ = 0) | **1.6350** | 1.1453 | **86.7%** | **0.0%** |
+| | **Conservative LCB (λ = 0.5)** | **1.6350** | **1.1487** | **86.7%** | **0.0%** |
 | **avGFP (Sarkisyan 2016)** | Random Search | 3.8037 | 3.6678 | 20.0% | 60.0% |
-| | Naive Optimization ($\lambda=0$) | **4.0080** | 3.7690 | 73.3% | **0.0%** |
-| | **Conservative LCB ($\lambda=1.0$)** | **4.0080** | **3.7707** | **76.7%** | **0.0%** |
+| | Naive Optimization (λ = 0) | **4.0080** | 3.7690 | 73.3% | **0.0%** |
+| | **Conservative LCB (λ = 1.0)** | **4.0080** | **3.7707** | **76.7%** | **0.0%** |
 
 ---
 
 ### Experiment 4: Unsupervised 3D GeoGAT Attention Enrichment
 
-Without any active-site supervision during training, learned 3D `GeoGAT` attention concentrates significantly on **catalytic/binding shells ($<8\,\text{\AA}$)** and **buried hydrophobic cores**:
-- **TEM-1 catalytic shell (S70/K73/S130/E166)**: **2.02×** Top-20% enrichment (Mann-Whitney U $p = 8.65 \times 10^{-4}$).
-- **GB1 IgG-binding shell**: **1.33×** enrichment ($p = 0.0325$); buried core **1.51×** ($p = 7.52 \times 10^{-7}$).
-- **Buried hydrophobic cores**: $p = 1.04 \times 10^{-34}$ (PTEN), $7.02 \times 10^{-21}$ (avGFP), $7.05 \times 10^{-16}$ (TEM-1), $5.03 \times 10^{-13}$ (UBC9), $3.42 \times 10^{-7}$ (H-Ras).
+Without any active-site supervision during training, learned 3D `GeoGAT` attention concentrates significantly on **catalytic/binding shells (< 8 Å)** and **buried hydrophobic cores**:
+- **TEM-1 catalytic shell (S70/K73/S130/E166)**: **2.02×** Top-20% enrichment (Mann-Whitney U p = 8.65 × 10<sup>-4</sup>).
+- **GB1 IgG-binding shell**: **1.33×** enrichment (p = 0.0325); buried core **1.51×** (p = 7.52 × 10<sup>-7</sup>).
+- **Buried hydrophobic cores**: p = 1.04 × 10<sup>-34</sup> (PTEN), 7.02 × 10<sup>-21</sup> (avGFP), 7.05 × 10<sup>-16</sup> (TEM-1), 5.03 × 10<sup>-13</sup> (UBC9), 3.42 × 10<sup>-7</sup> (H-Ras).
 
 <p align="center">
   <img src="benchmarks/results/epistasis_distance_ablation.png" alt="Epistasis Extrapolation" width="32%"/>
